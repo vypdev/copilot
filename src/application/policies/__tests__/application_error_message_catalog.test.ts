@@ -21,6 +21,16 @@ function translatedMessages(): Record<string, CatalogMessage> {
 }
 
 describe('application error message catalog', () => {
+  it('explains guarded gate blockers in Spanish without assuming Review itself failed', () => {
+    const catalog = resolveStaticApplicationErrorCatalog('es-ES');
+    expect(catalog.message('error.workflow.guarded-review-gate-blocked.impact')).toContain('bloqueó el merge');
+    const action = catalog.message('error.workflow.guarded-review-gate-blocked.action');
+    expect(action).toContain('guarded-review-gate');
+    expect(action).toContain('permisos o configuración');
+    expect(action).toContain('aprobación humana');
+    expect(action).toContain('workflow completo');
+  });
+
   it.each(['impact', 'action', 'retainedState'] as const)('falls back atomically if catalog compatibility %s is untranslated', async field => {
     const messages = translatedMessages(); delete messages['error.recovery.branch-sync-catalog-incompatible.' + field];
     const resolver = new ResolveMessageCatalogUseCase({ query: jest.fn().mockResolvedValue({ targetLocale: 'fr-FR', messages }) });
@@ -41,6 +51,38 @@ describe('application error message catalog', () => {
       expect(catalogPlaceholders(SPANISH_APPLICATION_ERROR_DEFINITION.messages[id]))
         .toEqual(catalogPlaceholders(ENGLISH_APPLICATION_ERROR_DEFINITION.messages[id]));
     }
+  });
+
+  it('explains completed reviews with findings without generic retry advice in both locales', () => {
+    const english = resolveStaticApplicationErrorCatalog('en-US');
+    const spanish = resolveStaticApplicationErrorCatalog('es-ES');
+    expect(english.message('error.workflow.actionable-findings.impact')).toContain('completed the review');
+    expect(english.message('error.workflow.actionable-findings.action')).toContain('correct or resolve the findings');
+    expect(spanish.message('error.workflow.actionable-findings.impact')).toContain('completó la revisión');
+    expect(spanish.message('error.workflow.actionable-findings.action')).toContain('corrige o resuelve los hallazgos');
+    expect(spanish.message('error.workflow.actionable-findings.action')).not.toContain('reintenta el paso fallido');
+  });
+
+  it('distinguishes incomplete review evidence from a completed review in both locales', () => {
+    const english = resolveStaticApplicationErrorCatalog('en-US');
+    const spanish = resolveStaticApplicationErrorCatalog('es-ES');
+    expect(english.message('error.workflow.review-incomplete.impact')).toContain('could not be established');
+    expect(spanish.message('error.workflow.review-incomplete.impact')).toContain('No se pudo confirmar');
+    expect(spanish.message('error.workflow.review-incomplete.action')).toContain('cobertura');
+  });
+
+  it('describes provider contract failures consistently for requests and responses', () => {
+    expect(resolveStaticApplicationErrorCatalog('en-US').message('error.provider.contract-invalid.impact'))
+      .toContain('request or response');
+    expect(resolveStaticApplicationErrorCatalog('es-ES').message('error.provider.contract-invalid.impact'))
+      .toContain('petición o respuesta');
+  });
+
+  it('keeps hidden-resource recovery explicit in English and Spanish', () => {
+    expect(resolveStaticApplicationErrorCatalog('en-US').message('error.provider.not-found.action'))
+      .toContain('credential access');
+    expect(resolveStaticApplicationErrorCatalog('es-ES').message('error.provider.not-found.action'))
+      .toContain('acceso de la credencial');
   });
 
   it.each(APPLICATION_ERROR_CODES)('derives exact English semantic content for %s', (code) => {

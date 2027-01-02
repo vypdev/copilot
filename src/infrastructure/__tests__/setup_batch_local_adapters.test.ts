@@ -128,6 +128,7 @@ describe('isolated setup rendering and private durable receipts', () => {
       : Array.from({ length: kind === 'count' ? 301 : 21 }, (_, i) => ({ path: `.github/workflows/job-${i}.yml`, content: kind === 'count' ? '' : 'x'.repeat(100_000) }));
     await expect(new SetupBatchWorkspaceAdapter().render(createDefaultSetupConfiguration(), files)).rejects.toThrow('budget');
   });
+  // These real journal writes include handle.sync; Linux coverage observed it pending past Jest's default 5 s.
   it('persists only validated metadata and rejects future schemas or injected values', async () => {
     const journal = new SetupBatchJournalAdapter(root);
     expect(await journal.load(id)).toBeUndefined();
@@ -136,12 +137,12 @@ describe('isolated setup rendering and private durable receipts', () => {
     await expect(journal.save({ ...operation, token: 'fixture' } as SetupBatchOperation)).rejects.toThrow();
     writeFileSync(join(root, `${id}.json`), JSON.stringify({ ...operation, schemaVersion: 2 }));
     await expect(journal.load(id)).rejects.toThrow('unsupported');
-  });
+  }, 30_000);
   it('allows one Apply owner and releases its lock before returning', async () => {
     const journal = new SetupBatchJournalAdapter(root); const release = await journal.lock(id);
     await expect(journal.lock(id)).rejects.toMatchObject({ code: 'EEXIST' });
     await release(); const next = await journal.lock(id); await next();
-  });
+  }, 30_000);
   it('does not delete a replaced lock that belongs to another owner', async () => {
     const journal = new SetupBatchJournalAdapter(root); const release = await journal.lock(id);
     writeFileSync(join(root, `${id}.json.lock`), JSON.stringify({ pid: process.pid, nonce: 'different-owner' }));

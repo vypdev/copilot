@@ -1,6 +1,7 @@
 import { buildBugbotProgressCheckMarker } from '../../../application/policies/bugbot_progress_check_observation_policy';
-import { nativeBugbotAnalysisPath, readNativeBugbotSourceReviewCheckId,
-    readNativeBugbotStatusCardReview } from '../github_bugbot_status_card_observation';
+import { buildBugbotActionableReviewMarker } from '../../../application/policies/bugbot_actionable_review_marker_policy';
+import { nativeBugbotAnalysisPath, readNativeBugbotCompletedFindingCheckId, readNativeBugbotSourceReviewCheckId,
+    readNativeBugbotStatusCardReview, readNativeBugbotCommentProgressReview } from '../github_bugbot_status_card_observation';
 
 const repositoryUrl = 'https://github.com/vypdev/copilot';
 const runUrl = repositoryUrl + '/actions/runs/23/attempts/2';
@@ -21,6 +22,45 @@ const observation = {
 const summary = buildBugbotProgressCheckMarker(observation, externalId);
 const check = { id: 44, name: 'Copilot / Review', head_sha: source.head, external_id: externalId,
     details_url: runUrl, status: 'in_progress', app: { slug: 'github-actions' }, output: { summary } };
+
+it('binds a completed actionable failure to the exact native Check and attempt', () => {
+    const finding = buildBugbotActionableReviewMarker({ repositoryId: 19, pullNumber: 11,
+        baseSha: source.base, runId: 23, attempt: 2 }, source.head, 2)!;
+    const finalCheck = { ...check, status: 'completed', conclusion: 'failure', output: { summary: finding } };
+    const complete = { ...run, status: 'completed', conclusion: 'failure' };
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, complete,
+        { total_count: 1, check_runs: [finalCheck] })).toBe(44);
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl,
+        { ...complete, path: '.github/workflows/copilot_issue_comment.yml' },
+        { total_count: 1, check_runs: [finalCheck] })).toBeUndefined();
+    for (const other of [
+        { ...finalCheck, conclusion: 'success' },
+        { ...finalCheck, app: { slug: 'other-app' } },
+        { ...finalCheck, output: { summary: summary! } },
+        { ...finalCheck, output: { summary: buildBugbotActionableReviewMarker({ repositoryId: 19, pullNumber: 11,
+            baseSha: source.base, runId: 23, attempt: 3 }, source.head, 2)! } },
+    ]) {
+        expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, complete,
+            { total_count: 1, check_runs: [other] })).toBeUndefined();
+    }
+});
+
+it('binds a completed actionable issue-comment Review to its own exact Check', () => {
+    const commentRun = { ...run, path: '.github/workflows/copilot_issue_comment.yml',
+        event: 'issue_comment', pull_requests: [] as typeof run.pull_requests };
+    const finding = buildBugbotActionableReviewMarker({ repositoryId: 19, pullNumber: 11,
+        baseSha: source.base, runId: 23, attempt: 2 }, source.head, 1)!;
+    const failed = { ...check, status: 'completed', conclusion: 'failure', output: { summary: finding } };
+    const inventory = { total_count: 1, check_runs: [failed] };
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, commentRun, inventory)).toBe(44);
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl,
+        { ...commentRun, event: 'pull_request_review_comment' }, inventory)).toBeUndefined();
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl,
+        { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
+            event: 'pull_request_review_comment' }, inventory)).toBeUndefined();
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, commentRun,
+        { total_count: 2, check_runs: [failed] })).toBeUndefined();
+});
 
 it('loads the exact current native check with the matching workflow and repository', () => {
     expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, run, { total_count: 1, check_runs: [check] }))
@@ -62,6 +102,51 @@ it('binds a comment recheck to its own Check ID and rejects an unrelated PR asso
     expect(readNativeBugbotSourceReviewCheckId(wakeup, repositoryUrl, { ...commentRun,
         path: '.github/workflows/unknown.yml', event: undefined },
     { total_count: 1, check_runs: [check] })).toBeUndefined();
+});
+
+it('binds live comment progress to its own exact Review Check and attempt', () => {
+    const commentRun = { ...run, path: '.github/workflows/copilot_issue_comment.yml',
+        event: 'issue_comment', pull_requests: [] as typeof run.pull_requests };
+    expect(readNativeBugbotCommentProgressReview(wakeup, repositoryUrl, commentRun,
+        { total_count: 1, check_runs: [check] }))
+        .toEqual({ state: 'active', runId: 23, attempt: 2, runUrl, checkDetails: summary, checkRunId: 44 });
+});
+
+it('treats a terminal clean comment observation as obsolete optional progress', () => {
+    const commentRun = { ...run, path: '.github/workflows/copilot_issue_comment.yml',
+        event: 'issue_comment', pull_requests: [] as typeof run.pull_requests };
+    const finished = buildBugbotProgressCheckMarker({ ...observation, stage: 'finished' as const,
+        outcome: 'no-findings' as const }, externalId);
+    expect(readNativeBugbotCommentProgressReview(wakeup, repositoryUrl, commentRun,
+        { total_count: 1, check_runs: [{ ...check, output: { summary: finished } }] })).toBe('obsolete');
+    expect(readNativeBugbotCommentProgressReview(wakeup, repositoryUrl, commentRun,
+        { total_count: 1, check_runs: [{ ...check, status: 'completed' }] })).toBe('obsolete');
+});
+
+it('retains the exact failed recheck observation as interrupted progress', () => {
+    const commentRun = { ...run, path: '.github/workflows/copilot_issue_comment.yml',
+        event: 'issue_comment', pull_requests: [] as typeof run.pull_requests };
+    const failed = buildBugbotProgressCheckMarker({ ...observation, stage: 'finished' as const,
+        outcome: 'failed' as const }, externalId);
+    expect(readNativeBugbotCommentProgressReview(wakeup, repositoryUrl, commentRun,
+        { total_count: 1, check_runs: [{ ...check, output: { summary: failed } }] }))
+        .toEqual({ state: 'interrupted', runId: 23, attempt: 2, runUrl, checkDetails: failed, checkRunId: 44 });
+});
+
+it('rejects a foreign or incomplete comment progress Check instead of borrowing native evidence', () => {
+    const commentRun = { ...run, path: '.github/workflows/copilot_issue_comment.yml',
+        event: 'issue_comment', pull_requests: [] as typeof run.pull_requests };
+    for (const foreign of [
+        { ...check, external_id: externalId + ':other' },
+        { ...check, app: { slug: 'other-app' } },
+        { ...check, output: { summary: buildBugbotProgressCheckMarker({ ...observation,
+            baseRefSha: source.base }, externalId) } },
+    ]) {
+        expect(readNativeBugbotCommentProgressReview(wakeup, repositoryUrl, commentRun,
+            { total_count: 1, check_runs: [foreign] })).toBeUndefined();
+    }
+    expect(readNativeBugbotCommentProgressReview(wakeup, repositoryUrl, commentRun,
+        { total_count: 2, check_runs: [check] })).toBeUndefined();
 });
 
 it('requires a native PR association for live review and never presents a comment run as native', () => {

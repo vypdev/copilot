@@ -10,6 +10,8 @@ export interface PullRequestIssueLinkPort {
 export interface PullRequestLinkDetails {
     readonly body: string;
     readonly identity?: PullRequestLinkIdentity;
+    /** Native PR author, independent of the editable event payload and body. */
+    readonly authorLogin?: string;
     readonly baseBranch: string;
 }
 

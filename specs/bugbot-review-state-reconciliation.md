@@ -4345,3 +4345,853 @@ success under the same exact identities; a local test alone does not close
 this incident. Update [the operator failure guide](../docs/bugbot/failure-scenarios.mdx)
 and the capability catalog alongside this SDD. The earlier failed run and
 the #975 negative qualification remain historical evidence.
+
+## Proposed change: Terminal Bugbot writer publishes a complete failed Review with actionable findings
+
+- Status: Draft
+- Catalog capability: bugbot-review-state-reconciliation
+
+### 1. Executive summary
+
+This update to `specs/bugbot-review-state-reconciliation.md` defines how the terminal writer handles a failed native producer whose Review completed with actionable findings. The writer may publish that failed outcome only after independently verifying the exact producer, its causally linked failed Review Check, and the active ACK for the same repository, pull request, base, head, run, and attempt. The Review Check remains failed; publication never implies approval or merge eligibility.
+
+### 2. Problem, current behavior, and evidence
+
+Issue #1262 reports that the protected terminal writer rejected PR #1256’s complete actionable Review. The reported native `Copilot / Review` Check failed with the title “Copilot found actionable findings”; the producer job also failed under `BUGBOT_FAIL_ON_UNRESOLVED=true`, while the dependent ACK succeeded. The protected writer then failed at `Publish canonical comment` with `workflow.status-card-source-unverified` and did not publish the terminal result. The issue identifies this as distinct from the earlier observation-budget failure and from a successful producer whose ACK was not visible.
+
+The intended result is an accurate terminal status card and receipt that retain the failed Review Check and run results. Admission requires independent evidence tying the failed producer to a complete Review with actionable findings, its failed Check, and the active ACK. A technical or runtime failure, incomplete or untrusted evidence, unrelated source, or ambiguous identity remains blocked. Preserve the canonical card’s last verified history; report a specific unresolved state and recovery action when verification cannot be completed. The issue provides public run and Check identifiers as reproduction evidence; they do not establish implementation behavior in the selected source revision.
+
+### 3. Actors, surfaces, and terminology
+
+The affected surface is the protected terminal writer for pull requests and its handoff from the native Review producer and dependent ACK. “Complete actionable Review” means the Review reached completion and reports actionable findings; it does not mean the Check succeeded. “Exact producer” means independently verified repository, pull request, base, head, workflow executable identity, run, and attempt. “Active ACK” means the matching dependent acknowledgment is verified as active for that same source attempt. The terminal card and receipt communicate the verified outcome; neither changes the Review Check conclusion or grants guarded approval or merge.
+
+### 4. Goals, non-goals, and fixed invariants
+
+**Goals.** Admit and publish a complete actionable Review despite the expected failed producer outcome only when the exact native producer, its causally documented failed `Copilot / Review` Check, and the active ACK are independently verified. Retain the Check as failed, preserve the card’s last verified history, and publish an accurate terminal card and receipt. Keep later recovery by a trusted clean Review on the current head subject to the existing CI, coverage, Review, and guarded-approval conditions. When admission is uncertain, fail closed with a specific unresolved state and recovery action.
+
+**Non-goals.** This change does not convert a failed Review into success, infer approval or merge eligibility, admit provider or runtime failures as finding results, or change the protected default-branch executable identity, self-hosted placement, existing permissions, variables, A→B mode, or finding threshold.
+
+**Fixed invariants.** Verify source identity and evidence independently across repository, pull request, base, head, workflow executable, run, attempt, Check, and ACK. Provider failure before a completed Review, absent or incomplete evidence, foreign producers, wrong workflow bytes or target branch, stale base or head, wrong attempt, and missing, contradictory, foreign, or ended ACK remain inadmissible. Duplicate or out-of-order handoffs and uncertain provider readback must not overwrite the latest verified card or publish a stale receipt. No failed source is generalized into success; approval and merge remain blocked until the existing guarded conditions pass. Preserve the observed failed writer run and failed Review Check as negative evidence.
+
+| Requirement | Behavior |
+| --- | --- |
+| SDD-I1262-U2-R1 | Admit only a complete Review with actionable findings when the exact native producer, its failed Check documented as resulting from that Review, and the active ACK are independently verified; retain the Check in failure and block approval and merge. Technical failures, partial evidence, unrelated sources, or ambiguous identity remain inadmissible. |
+
+### 5. Current versus proposed product journey
+
+For this delta, the protected terminal writer may publish the complete actionable-finding outcome of a native Review even when the producer job exits with failure because `BUGBOT_FAIL_ON_UNRESOLVED=true`. The failed `Copilot / Review` Check remains failed and is retained in the terminal status card and receipt. The writer admits that outcome only after independently verifying the exact repository, PR, base, head, native producer workflow executable, run and attempt, completed failed Review Check with documented actionable findings, and active dependent ACK for that same attempt. The canonical card history remains intact; an admitted publication adds an accurate failed terminal result. A failed Review never authorizes approval or merge. Later clean Review on the current head follows the existing recovery path. See the immutable retained owner’s terminal writer contract and related issue #1262.
+
+The reported failure on PR #1256, including writer run `50504451510`, Check `155823403571` and ACK job `155834807998`, is incident evidence, not proof that the writer admitted or published the result. Preserve those observed failures as negative evidence. The target user-visible behavior is an accurate terminal card and receipt only after exact source evidence is verified.
+
+### 6. Functional behavior and state model
+
+Extend the retained admission state model with one narrowly defined eligible source outcome: a complete Review with actionable findings whose native producer failed as the documented consequence of that Review. Treat the Review Check’s failed conclusion as authoritative historical state; do not convert the producer or Check to success. Independently validate the exact source identity and causal relationship, the failed Check’s finding outcome, and the active ACK. Admit and publish only when all are consistent for the same repository, PR, base, head, run and attempt.
+
+Provider or runtime failure before a complete Review, missing or partial Review evidence, a foreign producer, wrong workflow bytes, changed or unreadable base/head, wrong run, attempt or Check, ambiguous identity, or missing, contradictory, foreign, queued inconsistently, or finished ACK is inadmissible. These paths preserve the last verified card, publish no new terminal card or receipt, and expose a specific safe failure state and recovery action. Duplicate or out-of-order handoffs cannot replace newer verified history or publish a stale receipt. A later exact-head clean Review recovers through the existing lifecycle; approval remains blocked until all existing Review, CI, coverage and guarded approval conditions pass. Retain all other source reconciliation behavior and cases in the immutable owner.
+
+### 7. User-facing configuration
+
+No new user-facing setting, threshold, permission, or migration is introduced. Keep the protected default-branch executable identity, self-hosted placement, existing permissions and variables, A→B mode, and finding threshold unchanged. `BUGBOT_FAIL_ON_UNRESOLVED=true` continues to make an actionable Review fail; that failure is represented accurately in the terminal card and receipt only when the exact evidence and active ACK satisfy the admission rules. Otherwise show a specific safe failure and recovery action. Do not expose private model output, corpus metrics, or raw logs.
+
+### 8. Clean Architecture design
+
+Keep the existing separation between source verification, terminal publication, and dependent ACK. The protected writer’s trusted adapter independently observes and validates the native producer identity, exact workflow executable, PR comparison, run and attempt, completed Review Check and its actionable-finding outcome, plus the active dependent ACK. The publication path receives only a fully verified source projection and preserves canonical card history while recording the failed Review outcome and exact receipt. The ACK remains bound to the exact writer run, job and publication step. Neither producer failure alone nor an ACK alone supplies Review evidence.
+
+On incomplete, conflicting, stale, untrusted or unavailable observations, fail closed with the existing semantic guard and safe operator guidance; do not write a card or receipt. Retain existing idempotency, ordering, readback and current-head protections. No new runner privilege, workflow permission, persistent state, artifact schema, model call, or compatibility layer is part of this delta. The target file is the existing owner `specs/bugbot-review-state-reconciliation.md`; retain its contract and cases while adding the complete actionable failed-Review outcome and its controls.
+
+### 9. UI/UX and content contract
+
+La tarjeta de estado y el recibo terminal deben describir el resultado verificado como un Review fallido con hallazgos accionables. La interfaz debe conservar visible el Check `Copilot / Review` en estado `failure`; no debe presentar el resultado como limpio, satisfactorio ni aprobado. Si el publicador no puede verificar de forma independiente la identidad y el estado requeridos, debe mostrar un estado de publicación no resuelto con una explicación segura y una acción concreta para volver a verificar o corregir la evidencia. No debe inferir aprobación ni permitir el merge a partir de este resultado fallido.
+
+### 10. Failure, recovery, and cleanup
+
+El fallo deliberado del productor tras completar un Review con hallazgos accionables no invalida por sí solo el Review: el publicador puede admitirlo únicamente cuando la evidencia completa confirma el productor nativo exacto, el Check fallido causado por ese resultado y el ACK activo para el mismo repositorio, PR, base, head, ejecución e intento. Debe conservar el Check fallido y publicar una sola tarjeta terminal precisa y su recibo. Fallos técnicos o del proveedor, Review ausente o incompleto, identidad o evidencia contradictoria, ACK ausente o terminado, bytes de workflow no confiables, y transferencias duplicadas o fuera de orden deben bloquear la publicación; no deben sobrescribir el último historial verificado ni emitir un recibo obsoleto. Ante incertidumbre de lectura posterior, indicar el estado sin resolver y la acción de recuperación segura. Un Review limpio y confiable posterior para el head actual reemplaza normalmente la tarjeta fallida, sujeto a las condiciones existentes de CI, cobertura y Review.
+
+### 11. Security, permissions, and privacy
+
+La admisión debe basarse en verificaciones independientes y coincidentes del repositorio, PR, base, head, workflow ejecutable confiable, ejecución e intento, Check de Review fallido y ACK dependiente activo. La evidencia de un productor ajeno, de otra identidad o intento, de bytes de workflow modificados o ilegibles, de una rama objetivo incorrecta o de un ACK extranjero, contradictorio o terminado no concede autoridad de publicación. Mantener sin cambios la identidad del ejecutable protegido en la rama predeterminada, la ubicación self-hosted, los permisos existentes, las variables, el modo A→B y el umbral de hallazgos. No exponer salidas privadas del modelo, casos privados, métricas del corpus ni registros sin depurar.
+
+### 12. Observability and operational UX
+
+La tarjeta y el recibo deben reflejar el resultado terminal verificado, con estado fallido para el Review y sin ocultar el Check fallido ni los resultados de ejecución observados. Cuando la admisión o la lectura posterior no pueda verificarse, comunicar un estado no resuelto específico y una acción de recuperación segura, sin afirmar éxito ni reemplazar el último estado verificado. La aceptación observable exige conservar el fallo registrado y permitir distinguir un Review completo con hallazgos de un fallo técnico o evidencia incompleta.
+
+### 13. Compatibility, migration, rollout, and rollback
+
+Este delta actualiza el contrato propietario existente en `specs/bugbot-review-state-reconciliation.md`; conserva sus requisitos, casos y comportamiento previo. No cambia el ejecutable protegido instalado ni las condiciones de aprobación o merge. La corrección se puede especificar y revisar sobre la base seleccionada; verificar posteriormente el publicador protegido instalado en la rama predeterminada es validación de despliegue, no requisito previo para redactar o validar este contrato.
+
+### 14. Testing strategy and numeric budget
+
+This update adds a minimum of nine distinct controls for terminal admission of a failed producer after a complete actionable Review. The budget covers: admission with an exact native producer, causally documented failed Review Check, and active ACK; missing completed Review evidence; provider or runtime failure without a finding outcome; mismatched repository, PR, base, head, run, attempt, or Check producer; changed or unreadable trusted workflow bytes, wrong target branch, or untrusted executable; missing, contradictory, foreign, or finished ACK; duplicate or out-of-order handoffs and uncertain readback; recovery through a later trusted clean Review on the current head while approval remains guarded by all existing conditions; and a completed Review that mixes actionable and unknown finding states. Each control asserts retained Check and run results and checks that inadmissible evidence cannot publish a terminal card or receipt. Use public synthetic fixtures with deterministic observations; do not use private cases or model output. This is an incremental minimum alongside the retained owner’s existing suites, not a claim that those suites were rerun or that the total contract is covered by this budget.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| Review-state reconciliation | 9 | Exact source admission, fail-closed boundaries, later recovery, and ambiguous finding-state rejection. |
+| Total | 9 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+| --- | --- | --- | --- |
+| inventory2-C01 | Review-state reconciliation | SDD-I1262-U2-R1 | Given a complete Review with actionable findings, independently verify the exact native producer, its causally documented failed Check, and the active ACK; admit the Review, retain the Check in failure, and block approval and merge. |
+| inventory2-C02 | Review-state reconciliation | SDD-I1262-U2-R1 | A failed producer without a completed exact Review Check cannot publish a terminal card or receipt. |
+| inventory2-C03 | Review-state reconciliation | SDD-I1262-U2-R1 | A provider or runtime failure without a completed finding outcome remains blocked even when producer and ACK identities match. |
+| inventory2-C04 | Review-state reconciliation | SDD-I1262-U2-R1 | A foreign repository, PR, base, head, run, attempt, or Check producer cannot attest the failed Review. |
+| inventory2-C05 | Review-state reconciliation | SDD-I1262-U2-R1 | Changed or unreadable workflow bytes, a wrong target branch, or an untrusted executable deny publication. |
+| inventory2-C06 | Review-state reconciliation | SDD-I1262-U2-R1 | A missing, contradictory, foreign, or already finished ACK does not bridge the failed producer. |
+| inventory2-C07 | Review-state reconciliation | SDD-I1262-U2-R1 | Duplicate or out-of-order handoffs and uncertain readback preserve the latest verified card and receipt. |
+| inventory2-C08 | Review-state reconciliation | SDD-I1262-U2-R1 | A later trusted clean current-head Review recovers normally while approval stays subject to all existing guards. |
+| inventory2-C09 | Review-state reconciliation | SDD-I1262-U2-R1 | A completed failed Review containing both actionable and unknown finding states cannot carry the completed-actionable marker; the terminal writer remains fail-closed. |
+
+### 15. Documentation and discoverability
+
+Update the operator guidance in `docs/bugbot/failure-scenarios.mdx` with the distinction between a complete actionable Review that intentionally leaves its Check failed and a producer or provider failure before a complete Review. Explain the visible terminal card and receipt, retained failed Check, fail-closed conditions, ambiguous finding-state rejection, and recovery action. Keep the issue, terminal card, receipt, and Check linked by exact source identities, and do not imply that a failed Review authorizes approval or merge. The owning specification remains `specs/bugbot-review-state-reconciliation.md`. Documentation and structural review do not establish executed tests, publication, or deployed writer behavior.
+
+| Path | Change |
+| --- | --- |
+| specs/bugbot-review-state-reconciliation.md | update |
+| docs/bugbot/failure-scenarios.mdx | update |
+
+[specs/bugbot-review-state-reconciliation.md](bugbot-review-state-reconciliation.md)
+
+### 16. Acceptance scenarios
+
+1. Given a complete actionable Review, independently verified exact native producer, failed Review Check documented as resulting from that Review, and active ACK for the same repository, PR, base, head, run, and attempt, when the protected terminal writer reconciles the result, then it publishes an accurate failed terminal card and receipt while retaining the failed Check and blocking approval and merge.
+2. Given a producer failure without a completed exact Review Check, when the writer evaluates admission, then it publishes neither a finding result nor a receipt and retains the failure evidence.
+3. Given a provider or runtime failure without a documented actionable finding outcome, even when the producer failed and an ACK is active, then admission is denied and the outcome is not presented as a completed Review.
+4. Given a mismatched repository, PR, base, head, run, attempt, Check producer, target branch, trusted workflow bytes, or executable identity, when evidence is reconciled, then the writer fails closed with a specific safe diagnostic and no unauthorized publication.
+5. Given an ACK that is missing, queued with a contradictory conclusion, foreign, or already finished, when the writer evaluates the failed producer, then the ACK does not bridge the failure and the prior verified card remains intact.
+6. Given duplicate or out-of-order handoffs or uncertain provider readback, when the writer processes them, then it does not overwrite the latest card or publish a stale receipt; the unresolved state and recovery action are visible.
+7. Given a later trusted clean Review on the current head, when its exact evidence is reconciled, then it replaces the failed card under existing rules; guarded approval remains blocked until all existing CI, coverage, and Review conditions pass.
+8. Given an operator reading the terminal status after an actionable finding, then the failed Review state, retained Check, next action, and approval/merge restriction are understandable without relying on color or private evidence.
+
+### 17. Requirements traceability
+
+SDD-I1262-U2-R1 is exercised by the complete actionable Review admission scenario: verify the exact native producer, its causally documented failed Check, and active ACK independently; publish the failed result while retaining the Check and blocking approval and merge. The same requirement is exercised negatively by incomplete Review evidence, non-finding provider/runtime failure, identity or executable mismatch, and missing or contradictory ACK scenarios. Duplicate/out-of-order handoffs and uncertain readback exercise its fail-closed boundary and preservation of verified state. The clean current-head recovery scenario exercises the requirement’s boundary: a later clean Review may recover normally, while existing approval and merge guards remain in force. The retained owning contract and cases in `specs/bugbot-review-state-reconciliation.md` remain authoritative; the bounded inventory defines nine incremental cases and their shared requirement trace. Publication review must separately establish that the specification satisfies the required format, internal and cross-document consistency is checked, and reciprocal catalog ownership, paths, and evidence agree with the generated view. The concrete invocation and prerequisite for those validation outcomes are unverified in the selected source review; no command declaration or specification of this delta is evidence that checks ran or passed.
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1262-U2-R1 | inventory2-C01, inventory2-C02, inventory2-C03, inventory2-C04, inventory2-C05, inventory2-C06, inventory2-C07, inventory2-C08, inventory2-C09 |
+
+### 18. Implementation sequence
+
+Retain the existing contract and cases in `specs/bugbot-review-state-reconciliation.md`; this update adds the #1262 failed-producer reconciliation delta. Define and verify an admission path that accepts a complete actionable Review only when the exact native producer, its failed `Copilot / Review` Check documented as resulting from that Review, and the active ACK are independently verified for the same repository, PR, base, head, run, and attempt. Preserve the failed Check and producer result. Publish an accurate terminal status card and receipt, while blocking approval and merge. Technical or provider failure, partial or ambiguous evidence, foreign identity, stale revision, wrong workflow executable, or missing or ended ACK remains fail-closed. Preserve the last verified card history, prevent duplicate or out-of-order handoffs from publishing stale state, and allow a later trusted clean Review on the current head to recover under the existing guarded approval conditions. Keep the existing protected writer identity, placement, permissions, variables, A→B mode, and finding threshold unchanged. Exercise the specified public synthetic fixture and focused writer/workflow behaviors; retain the observed failed writer run and failed Review Check as negative evidence. Update the operator failure guide and capability catalog with the implementation. Repository command invocations and the concrete prerequisites for the requested hook, tests, final-SHA CI, coverage, and Review are unverified in this drafting context; specify their validation outcomes without treating a declaration or command name as execution or acceptance.
+
+### 19. Definition of Done
+
+The delta is complete when the format is valid; internal and cross-document consistency is checked; and reciprocal catalog ownership, paths, and evidence agree with the generated view. The focused acceptance demonstrates admission and publication for a complete actionable Review with independently verified exact producer, causally documented failed Check, and active ACK, while retaining the failed Check and blocking approval and merge. Negative coverage demonstrates fail-closed behavior for incomplete or technical failures, mismatched repository/PR/base/head/run/attempt/Check, changed or unreadable trusted workflow identity, untrusted executable or target branch, and absent, contradictory, foreign, or finished ACK. Duplicate or out-of-order handoffs must not overwrite the latest card or publish a stale receipt; readback uncertainty must expose a specific unresolved state. A later exact-head clean Review must replace the failed card normally, with guarded approval still subject to all existing CI, coverage, and Review conditions. Preserve existing source and protected writer identities, terminal card history, and fail-closed readback. The concrete repository verification invocations and prerequisites remain unverified; command declaration alone does not establish a passing check or acceptance.
+
+### 20. References and decisions
+
+Issue #1262 reports the protected terminal writer rejecting a complete actionable Review after the native `Copilot / Review` Check and producer failed, while the dependent ACK succeeded. Its expected behavior is accurate failed Review publication without treating failure as approval or merge authorization. The issue identifies #1259/#1260 as observation-budget work and #1079 as the distinct successful-producer/ACK-visibility case. The immutable retained owner is `specs/bugbot-review-state-reconciliation.md`; the selected base is `8c9307d03191d3074caa6b05207a18d405d2e42a`. The issue reports the #1260 correction on `develop`, not yet installed on protected `master`; live verification on that protected deployment is subsequent deployment evidence, not a prerequisite for this specification delta.
+
+### #1262 implementation note — failed actionable Review admission
+
+The native producer now emits a bounded, machine-readable completed-finding marker only when its own final Review evidence is complete, the unresolved finding policy intentionally makes the Review fail, and no technical failure is present. The marker binds repository, PR, base, head, source run and attempt, and finding count. The protected writer reads the exact completed failed Check from GitHub Actions, validates its producer identity and marker, then requires the exact native workflow executable, failed producer job, active dependent ACK, current PR and latest source attempt before publishing a failed terminal card and receipt. It never changes the Review conclusion or relaxes approval. A malformed, duplicated or foreign marker, non-finding failure, untrusted workflow, stale attempt or missing/ended ACK remains blocked. The marker is generated from verified result state, not from model-provided text; user-provided summary text containing the marker prefix is escaped.
+
+The incremental executable budget now has nine distinct behaviors: complete actionable admission; missing completed Check; technical failure; foreign identity or attempt; untrusted workflow or target; absent or ended ACK; duplicate or obsolete handoff; later clean same-head recovery; and rejection of a completed Review containing any unknown finding state. A failed Review with both actionable and unknown states must not carry the completed-actionable marker, so the protected writer cannot mistake uncertainty for a verified finding-only failure. Focused policy, observation and writer tests cover those boundaries, followed by full hook, exact-head CI, coverage and Review. A public synthetic PR with one finding is the live acceptance fixture; the original failed run and Check remain negative evidence. The operator guide at `docs/bugbot/failure-scenarios.mdx` explains the red Review and the terminal card without exposing model responses.
+
+### Protected workflow migration remains source-bound — #1301 (2026-12-26)
+
+**Observed problem and decision.** PR #1284 at `11c4894d715c56ef54e25d9252c4f76108ef3804` changed the native PR workflow. Its analysis completed, while the trusted writer rejected its terminal handoff as `workflow.status-card-source-unverified`; the dependent acknowledgment and guarded gate failed. The protected writer requires byte equality among the PR base, PR head and authoritative default workflow before accepting a native `pull_request` producer. That rejection is the correct trust boundary, but its generic diagnostic obscured the migration action. The prior failed checks remain failed evidence. The change here classifies the exact mismatch and documents a staged rollout; it does not authorize the candidate executable or assert that #1284 is ready to merge.
+
+```mermaid
+flowchart LR
+    Candidate[PR changes protected workflow] --> Denied[Native handoff rejected]
+    Denied --> Trusted[Trusted default source reviews exact head]
+    Trusted --> Decision[Maintainer reviews workflow and checks]
+    Decision --> Promotion[Normal merge and release promotion]
+    Promotion --> Canary[Verify installed source and fresh guarded canary]
+```
+
+Text equivalent: a workflow-changing PR first has a blocked native handoff. Before a guarded required rule is installed, an authorized trusted-default comment Review may inspect the exact head independently. A maintainer then evaluates that Review, CI, coverage and the workflow diff, and separately decides whether the documented red native check can be accepted under existing branch rules. Normal promotion installs the reviewed revision on the default branch. The guarded rule is configured only after source alignment and a fresh canary; no prior failure is converted to success. If a guarded rule is already active, its comment command reruns that required workflow and is not an ordinary Review substitute. That migration remains blocked until another independently trusted producer is available.
+
+| State | Visible result | Allowed action | Safety boundary |
+|---|---|---|---|
+| Candidate pending | Review is running; no migration decision | Inspect exact SHA and source | No early approval or merge |
+| Native source changed | `workflow.status-card-source-unverified`; prior card retained | Inspect workflow diff and trusted-default migration path | Candidate does not attest itself |
+| Trusted review complete | A separate same-head Review Check and source run are visible | Maintainer examines CI, coverage, Review and diff | Red native Check remains red; no automatic approval |
+| Promotion partial | `develop` has candidate, default branch does not | Promote by reviewed release workflow | Guarded rule remains unqualified |
+| Installed and canary clean | Default and target source agree; new protected attempt completes | Enable guarded rule only after its live acceptance | Fresh gate, not a borrowed receipt |
+| Source or identity uncertain | Named blocker with linked attempt | Repair the source/read, rerun on current head | No card, receipt, Approval or gate from uncertainty |
+
+**Contract and architecture.** A pure classifier in `approval_review_executable_provenance` distinguishes trusted identical bytes, a candidate head change, target/default drift and a missing published Action. The protected writer adapter maps those results to specific safe operator reasons while preserving the existing `workflow.status-card-source-unverified` failure code and no-write outcome. The Approval adapter continues to consume only the trusted boolean; it must not treat a migration classification as approval evidence. The independent `issue_comment` source is admitted only through the existing default-branch run, exact repository/PR/head/base, Check, writer and ACK guards. The application use case, presentation and GitHub adapters retain their existing dependency direction and idempotent card update. No new durable state, port, secret, token permission, runner location, model, variable, retry budget or bypass flag is introduced. CI typecheck, workflow contract validation and the existing architecture checks must continue to enforce those boundaries.
+
+**Operator-facing example (public synthetic text).**
+
+```text
+Copilot / Review — source unverified
+This PR changes the protected Review workflow. Its native run cannot attest itself.
+Next: inspect the exact workflow diff and use the trusted-default migration procedure.
+The previous verified card remains; this attempt produced no Approval receipt or guarded gate success.
+```
+
+The Check and Job Summary must show the status and one next action before technical detail, with links to the PR, exact run and [recovery guide](../docs/bugbot/failure-scenarios.mdx). The message must not render PR or model text as trusted Markdown, leak raw logs or private case content, or rely on color alone. Existing locale selection and fallback apply; no new translation key is required. A repeated handoff updates no card and creates no duplicate success. A changed head or base invalidates the prior trusted review and requires a fresh attempt. Cancellation and source API failure remain blocked with their existing specific diagnostics.
+
+**Configuration and rollout.** Existing `PR_APPROVAL_POLICY` and `BUGBOT_VERIFICATION_MODE` values, defaults and precedence are unchanged. The source equality and no-write rules are fixed and cannot be configured away. Recommended migration: keep guarded enforcement unactivated while reviewing a protected workflow revision, obtain independent same-head trusted-default Review, require public CI/coverage and maintainer scrutiny, use only a separately authorized normal merge if current branch rules permit the still-red native check, promote the revision to default, verify matching source bytes and pinned rule, then run a fresh guarded canary. Alternative when a guarded rule is already active: leave the migration blocked and prepare a separately trusted source; a comment recheck of the same required workflow is not evidence that the candidate is safe. Rollback restores a previously reviewed workflow through the same trust process and requires a fresh current-head canary. No historical #975 oracle or failed Review is reclassified.
+
+**Incremental test budget: seven distinct cases**, additive to the retained reconciliation and guarded-approval budgets. Public synthetic fixtures and deterministic provider fakes are required; no private case or live wait is part of unit verification.
+
+| Case | Layer | Required observation |
+|---|---|---|
+| M01 | Pure policy | Identical base/head/default with one published Action remains trusted. |
+| M02 | Pure policy | Changed head is classified as migration and remains untrusted, including altered Action and harmless-looking comments. |
+| M03 | Pure policy | Equal PR-controlled base/head differing from default is target drift, not authority. |
+| M04 | Pure policy | Identical bytes with no single published Action remain untrusted. |
+| M05 | GitHub writer | Changed head reports the migration reason and writes no card or receipt; target drift reports a different action. |
+| M06 | GitHub writer | A separate exact-head default-branch comment recheck can publish its own authenticated Check/receipt after a failed native attempt, without borrowing the native Check or reading candidate workflow bytes for authority. |
+| M07 | GitHub writer | Equal base, head and default workflows without a published Copilot Action report the specific untrusted-producer reason and write no card or receipt. |
+
+Changed coverable lines must be covered under the repository thresholds; pure classification branches require full exercised outcomes. Run focused tests, full hook and coverage, specification/catalog and documentation validators, graph update, then exact-head CI, public diff coverage and Bugbot Review. The **live acceptance** additionally requires a public workflow-changing migration candidate reviewed by the trusted default source, recorded maintainer decision under the effective branch rule, installed source equality and a fresh guarded C14–C17 canary. A red native Review or gate is retained and cannot qualify that canary. #1301 stays open until that sequence is observed; local tests alone only qualify the code and guidance.
+
+**Traceability and documentation.** M01–M04 exercise the fixed source classifier; M05 and M07 exercise distinct writer diagnostics and the no-write rule; M06 exercises the independent recheck boundary and exact receipt. `docs/bugbot/failure-scenarios.mdx` owns the operator decision tree; `docs/pull-requests/guarded-approval.mdx` must state the activation and canary prerequisite after #1284 lands. `specs/catalog.json` and generated `specs/CATALOG.md` must register the updated owner and evidence. The implementation sequence is classifier and failing controls, writer presentation, operator guidance and SDD/catalog, full validation, exact-head remote checks, trusted installation and live canary. Definition of Done requires all seven controls, complete diff coverage, green exact-head CI and Review for the correction PR, consistent docs/catalog, an inspected independent migration review, and a fresh protected canary. Until the last two live observations exist, the rollout is pending even if this code merges.
+
+### Completed review with actionable findings has its own terminal diagnosis — #1319 (2026-12-28)
+
+**Status and evidence.** Implementation candidate; exact-head remote acceptance and installation remain pending. PR #1318 at `383879ede5b66d0b637511c3f62680e0ad680175` produced an inline finding before each of its native and authorized recheck runs ended with `workflow.failed`. The finding timestamps demonstrate an actionable review outcome; they do not prove a provider failure. PR #1321 at `65d83af369ee069eebfc8f706bdf24b3f8920f63` then exposed a distinct classification defect: valid actionable counts can accompany a `partial` review outcome, and that outcome must not be described as completed. Both red runs and their inline threads remain historical evidence. Maintainers need terminal explanations that identify the verified outcome without exposing finding text.
+
+```mermaid
+flowchart LR
+    R[Bugbot review attempt] --> F{Verified finding state and outcome}
+    F -->|Actionable, completed outcome and blocking| B[Completed findings diagnostic and red Review]
+    F -->|Actionable, incomplete or unverified outcome and blocking| I[Incomplete review diagnostic and blocked Review]
+    F -->|Contradictory no-findings outcome| U
+    F -->|Unknown or malformed| U[Provider contract diagnostic and red Review]
+    R -->|Execution error| E[Existing execution diagnostic and red Review]
+    B --> C[Correct findings, then recheck current revision]
+    I --> D[Inspect coverage and outcome, then recheck current revision]
+```
+
+Text equivalent: finding counts and outcome telemetry are projected independently. Blocking actionable findings with a verified completed outcome report `workflow.actionable-findings`; partial, failed, superseded or absent outcome evidence reports `workflow.review-incomplete` unless a prior execution error has a narrower code. A contradictory `no-findings` outcome with actionable counts, unknown state, or malformed projection keeps `provider.contract-invalid`, makes Review fail and cannot emit a verification receipt. A real execution error keeps its existing code. All paths remain blocked until their own cause is addressed; no old red Check becomes green.
+
+**Product and configuration contract.** No setting, threshold, model choice, permission or retry loop changes. The existing `failOnUnresolved` choice still decides whether actionable findings make the Action fail; dry-run remains exempt. When the choice is enabled, `workflow.actionable-findings` MUST be nonretryable with identical completed evidence and MUST say the review completed, the findings need correction or resolution, and a new current-revision recheck follows that correction. `workflow.review-incomplete` MUST be nonretryable with identical partial or unverified evidence, avoid claiming completion, and direct inspection of review coverage and outcome before recheck. An actual execution error MUST retain its prior semantic code; unknown finding states and contradictory `no-findings` telemetry MUST remain contract-invalid. The latter contradiction MUST force a failed Review and suppress any verification receipt even when `failOnUnresolved` is false. The published finding threads, Review Check, Job Summary and Action annotation are the operator surfaces. The code and localized copy must not include finding bodies, model responses, PR content, credentials, or raw provider errors.
+
+**Architecture and UX.** The pure error metadata owns the closed codes, nonretryable classification and English fallback; the locale catalog owns Spanish copy; Action completion combines verified finding-state and outcome projections after result publication. The shared contradiction predicate is also consumed by native Check projection so a `no-findings` label cannot produce a positive receipt over actionable counts. Provider adapters and the Approval observer do not infer completion from an error string. The presentation order is impact, cause, action, retained state. Completed example: “Review completed with unresolved actionable findings. Correct or resolve the linked findings, then recheck this revision.” Incomplete example: “A complete review could not be established while actionable findings remain. Inspect coverage and outcome, then recheck this revision.” Any already published Review Check and findings remain available; no approval is implied. A true execution failure keeps its different code and recovery. No extra PR comment is needed; the Action failure annotation carries the specific code while the existing Check and Job Summary retain the review result when their normal publication paths run.
+
+**Recovery, rollout and safety.** The diagnostics are additive to the public error taxonomy and work through the existing `failOnUnresolved` input. They apply only to new runs after the reviewed Action is installed on the trusted default source; historical checks are not rewritten. A duplicate or same-head retry before correcting findings or missing coverage remains blocked. After correction, the normal exact-head Review and Approval gates still decide eligibility. Rollback restores the prior generic code but cannot erase or turn a failed Review green. This change adds no write, runner privilege or provider call.
+
+| Area | Minimum distinct cases | Evidence |
+|---|---:|---|
+| Pure error contract | 2 | Both new codes are typed, nonretryable and supply safe action/retained state. |
+| Localization and presentation | 2 | English and Spanish distinguish completed, incomplete and execution-failed outcomes without private text. |
+| Completed finding states | 2 | Open/reopened and verification-required states fail with the specific code when policy enables blocking. |
+| Incomplete or unverified outcome | 3 | Partial, another noncompleted outcome and absent telemetry do not claim a completed review. |
+| Contradictory outcome | 1 | `no-findings` telemetry with actionable counts is contract-invalid. |
+| Native Check and receipt | 2 | The same contradiction fails Review and withholds a verification receipt even when findings policy is nonblocking. |
+| Failure separation | 1 | An actual execution error retains `workflow.failed` instead of becoming a finding outcome. |
+| Bot-authored and exact Review boundary | 1 | Finding-only failure remains blocked in the bot-authored route; no approval authority is created. |
+| **Additional minimum** | **14** | Existing complete-state, unknown-state, dry-run, Review Check, and approval tests remain required. |
+
+**Acceptance and traceability.** Given a completed review with blocking actionable findings, the Action failure annotation MUST identify `workflow.actionable-findings`; given partial, failed, superseded or absent outcome evidence with actionable findings and no narrower error, it MUST identify `workflow.review-incomplete` without claiming completion. The normal summary route MUST retain the finding outcome and a published Review MUST remain blocked. A bot-authored path without publishable head evidence MUST remain blocked without claiming that a Check was published. Given an actual execution failure, the Action MUST preserve its own code. Given unknown finding state or contradictory `no-findings` outcome, no completed-actionable claim is permitted; the contradiction MUST fail Review and withhold a verification receipt even under nonblocking findings policy. Given a nonblocking policy or dry-run, neither new workflow code MUST appear. `src/actions/github_action_completion.ts`, `src/application/policies/bugbot_result_finding_state_projection_policy.ts`, `src/application/policies/copilot_evidence_policy.ts`, `src/data/model/application_error.ts` and `src/application/policies/application_error_message_catalog.ts` implement these distinctions; their focused tests and `docs/security-operations/operations/error-reference.mdx` plus `docs/bugbot/failure-scenarios.mdx` make them reviewable. The implementation order is failing semantic tests, code/catalog mapping, localized documentation and catalog evidence, full hook/coverage, then exact-head remote CI/Review. Definition of Done requires fourteen distinct cases, unchanged fail-closed gates, complete coverage and documentation/spec validation, a clean final SHA, and a new installed run demonstrating the specific diagnoses; local tests alone do not claim that final observation.
+
+### Approval observer after an accepted comment recheck — #1317
+
+The Review producer continues to own the exact current-head Review Check and terminal acknowledgment. The bounded post-recheck wakeup and all native Approval decisions are owned by [Guarded pull-request approval](guarded-pull-request-approval.md#proposed-change-approval-check-remains-neutral-after-accepted-pr-recheck); this Review contract adds no alternate approval policy or enforced-mode authority.
+
+### Issue-comment actionable Review terminal handoff — #1331 (2026-12-28)
+
+**Status:** Proposed correction. **Owner:** Bugbot maintainers. **Scope:** Publish a
+blocked terminal status card for a trusted `issue_comment` recheck that completed
+with actionable findings, while retaining the failed Review and all approval
+guards. **Decision:** admit only a causally attested finding outcome, never an
+arbitrary failed producer. **Open decisions blocking readiness:** none.
+
+**Observed evidence.** The exact-head `/copilot recheck` for [PR #1330](https://github.com/vypdev/copilot/pull/1330)
+ran as [52289402515](https://github.com/vypdev/copilot/actions/runs/52289402515).
+Its `Copilot / Review` Check on `354c8a92894498cc6c3d6c7c62631368b24f8bf4`
+completed with failure and an external identity naming that same run and
+attempt. The producer failed and its dependent ACK succeeded. The protected
+[writer run 52291271948](https://github.com/vypdev/copilot/actions/runs/52291271948)
+failed with `workflow.status-card-source-unverified`. The Review failure remains
+valid. The code currently attests a completed actionable Check only for the
+native PR workflow and requires a successful producer when bridging a completed
+issue-comment run. That boundary is consistent with the observed rejection;
+the deterministic synthetic replay first failed at the completed-run admission
+guard with `The source workflow run is no longer active for this status card
+handoff.` [#1262](https://github.com/vypdev/copilot/issues/1262) covers the
+distinct native PR producer path. No private finding text or model response is
+part of this evidence.
+
+```mermaid
+flowchart LR
+  A[Trusted default-branch recheck] --> B[Exact failed Review Check]
+  B --> C[Failed producer plus active ACK]
+  C --> D[Protected writer verifies all identities]
+  D --> E[Blocked terminal card and receipt]
+  D --> F[Unverified source keeps prior card]
+```
+
+Text equivalent: a trusted comment recheck yields a Review Check. The protected
+writer verifies the current PR comparison, exact run and attempt, actionable
+Check marker, failed producer and live ACK. Complete matching evidence may
+publish one blocked card and receipt. Missing or contradictory evidence keeps
+the prior card and no new receipt.
+
+| State | What the maintainer sees | Next action | Retained evidence |
+|---|---|---|---|
+| Pending | Review or writer in progress; no clean result claimed. | Wait for terminal result. | Existing card and Check. |
+| Verified actionable | Failed Review and a card saying findings require action. | Correct findings and recheck the same head. | Failed Check, failed run, card and receipt. |
+| Incomplete or foreign source | Source-verification failure; no new card or receipt. | Inspect exact run, Check and ACK identities. | Prior card, failed Review and diagnostic. |
+| Superseded or canceled | Old handoff cannot replace newer state. | Inspect current PR head and latest run. | Latest verified card and all historical failures. |
+| Later clean Review | Clean card only after its own exact current-head evidence. | Apply the existing guarded approval policy. | Earlier failed card remains in history. |
+
+Representative compact PR card for the verified actionable state:
+
+```text
+Bugbot Review: blocked — actionable findings require work.
+Completed: Review finished for this PR revision; its Check remains failed.
+Next: correct the findings and run /copilot recheck on the current head.
+Automatic approval: unavailable for this failed Review.
+Evidence: Review Check and protected writer run links.
+```
+
+The pending and source-unverified views MUST say no terminal card was verified;
+the later clean view MUST name only its own successful attempt. The canonical
+comment is updated at most once per admitted terminal handoff. Existing English
+and Spanish content and plain text links remain readable on mobile and without
+color. Private finding details stay in the review surface, never in the card.
+
+**Architecture and fixed configuration.** The pure Check marker reader owns
+the completed-actionable predicate. The protected GitHub adapter owns bounded
+reads of run, job, Check and current PR identities and their ordering. The
+application publication path receives only an admitted source projection; the
+ACK independently verifies the exact writer run and publication step. The
+entrypoint owns event adaptation, never a second approval rule. The
+`issue_comment` run MUST be from the authenticated default branch; its job SHA
+matches that workflow revision, while the Review Check and PR identity match
+the reviewed head and base. A failed producer is admissible only with the
+exact completed failed Check, valid actionable marker, and active matching ACK.
+The native PR path keeps its existing separate #1262 rule. A technical failure,
+foreign Check, wrong run/attempt, mismatched base/head, incomplete pagination,
+untrusted executable, stale PR or finished ACK MUST remain fail closed. No
+permission, runner, model, `BUGBOT_VERIFICATION_MODE`, approval threshold,
+variable or durable orchestration state changes. The internal status-card
+terminal marker may carry authenticated run creation order in schema 2;
+existing schema 1 cards remain readable without migration. These provenance rules are not
+configurable. Existing in-flight handoffs are not reinterpreted; replay must
+create a new trusted attempt. Rollback retains the prior card and failed Check.
+
+**Test budget: at least 20 distinct controls after the #1344 Review**, comprising the
+original #1330 minimum of 16, three additional same-head ordering controls from
+#1333, and one separate actionable-finding control added after #1344 exposed a
+gap in the earlier clean-only fixture.
+Use synthetic public fixtures and deterministic clocks/ports rather than live
+model or provider calls:
+
+| Area | Minimum | Behavior |
+|---|---:|---|
+| Pure Check identity and marker | 3 | Exact failed issue-comment Check, forged marker, wrong run/attempt. |
+| Writer source and job admission | 6 | Matched failed producer plus live ACK; wrong job SHA, wrong conclusion, missing ACK, finished ACK, incomplete inventory. |
+| Currentness and idempotency | 3 | Stale head/base, newer run, duplicate terminal handoff. |
+| Presentation and receipt | 2 | Blocked card and failed Check retained; EN/ES action and private-text exclusion. |
+| Integration and recovery | 2 | Bot-authored native PR job skipped with trusted recheck; later clean Review replaces blocked card without approving the failed attempt. |
+| Same-head terminal ordering (#1333) | 3 | Older native progress, older completed native attempt, and a newer same-head run. |
+| Actionable comment terminal (#1344) | 1 | An ordered failed comment finding remains visible after an older native wake. |
+| **Total after #1344** | **20** | The #1330 subtotal remains 16 and the original #1333 controls remain distinct; previous #1262 cases remain in force. |
+
+New pure branches require complete branch coverage. Changed adapter and
+presentation paths retain repository coverage gates; workflow tests parse
+structure and job identities rather than matching prose. The full hook,
+specification validator, build, typecheck, CI, coverage and exact-head Review
+must pass. Human acceptance inspects a synthetic blocked card on a narrow
+screen and confirms the failed Check and withheld Approval, then a later clean
+attempt. A green local test is not proof of installed publication.
+
+**Documentation and traceability.** Update
+`docs/bugbot/failure-scenarios.mdx` with the two verified terminal paths
+(native PR and issue-comment), precise failure recovery and current-head
+recheck. Keep setup and configuration docs unchanged because no setting or
+permission changes. Update `specs/catalog.json`, generate `specs/CATALOG.md`,
+and retain this SDD as the architecture owner.
+
+| Requirement | Owner | Test/evidence | Documentation |
+|---|---|---|---|
+| Admit only exact actionable issue-comment failure | Check marker policy and protected writer adapter | Marker, run/job/Check and integration controls | Failure scenarios |
+| Preserve fail-closed provenance and ordering | Writer adapter and publication use case | Foreign, missing, stale and duplicate controls | Failure scenarios |
+| Keep Review failed and Approval unavailable | Status card projection and existing Approval gate | Blocked card, receipt and later clean controls | Failure scenarios |
+
+**Acceptance and sequence.** First add a failing synthetic reproduction for
+the source run, failed Check, failed producer and active ACK; then extend the
+pure admission predicate and protected adapter without changing Approval.
+Add negative identity, race and retry tests before the positive card/receipt
+case. Update docs and catalog together, then run all repository gates. A
+current-head installed recheck with actionable findings must publish exactly
+one blocked card while Review stays failed and Approval withheld; a technical
+failure or forged source must publish none, and a later clean recheck must
+recover under existing guarded rules. The failed #1330 writer run remains
+historical negative evidence. Primary provider contracts are GitHub's
+[Check runs API](https://docs.github.com/en/rest/checks/runs) and
+[workflow jobs API](https://docs.github.com/en/rest/actions/workflow-jobs).
+
+**Same-head terminal/progress ordering follow-up (#1333).** An authenticated
+issue-comment finding may finish after a native PR review started. The
+comment's terminal card records its source run creation time, run ID and
+attempt in an internal marker. A delayed progress or terminal wake from an older native
+run on the same head MUST leave that terminal card unchanged and publish no
+receipt for the obsolete terminal attempt; a run created
+later MUST still be able to publish live progress. Missing or malformed order
+on the older wake fails closed to the existing terminal card; missing order
+on the completed comment source blocks terminal publication. A changed head
+continues to use the normal source-currentness rule. The writer derives order
+only from GitHub's authenticated run endpoint; PR or comment text cannot set
+it. Schema 1 markers remain accepted for previously published cards. The three
+original ordering controls cover older native progress, an older completed
+attempt and a newer same-head run. The #1344 follow-up adds the separate
+actionable comment finding fixture with an ordered terminal marker. Approval and
+Review conclusions remain bound to their own exact Check and receipt.
+
+### Completed comment recheck order after native failure — #1355 (2026-12-30)
+
+An exact-head comment recheck can complete after a native PR run failed, was
+skipped, or is no longer present in the complete run inventory. The protected
+writer MUST bind its completed card and receipt to the recheck's authenticated
+source run and exact Review Check. It MUST carry that run's creation time, ID
+and attempt through the publication projection and replace an earlier ordered
+terminal marker with the new terminal order. A completed native observation
+cannot supply the recheck's terminal order or Check identity.
+
+```mermaid
+flowchart LR
+    R[Authenticated comment run] --> C[Exact current Review Check]
+    C --> O[Validate source creation time and order]
+    O --> P[Compare current PR and prior terminal]
+    P --> U[Update one canonical card and receipt]
+    O --> F[Withhold on invalid order]
+    P --> S[Skip older attempt]
+```
+
+The operator sees the current status card, such as “No active findings on this
+commit,” alongside the exact recheck Review Check in the PR. An older ordered
+card does not silently keep its prior terminal identity after a later valid
+recheck. Missing or malformed source creation time yields
+`workflow.status-card-source-unverified` with zero card or receipt writes;
+an older authenticated attempt is obsolete. Existing head/base currentness,
+workflow provenance, Check admission and guarded Approval rules remain in
+force. This changes neither model selection nor verification mode, Secret,
+runner, permission, threshold or production rollout.
+
+**Incremental test budget: at least six deterministic cases.** Cover a later
+recheck after failed native publication, no matching native run, skipped native
+run, an older comment attempt, and invalid creation time with and without a
+native run. Use only synthetic public fixtures and assert the resulting
+marker, card and receipt together. Update
+`docs/bugbot/failure-scenarios.mdx` and the catalog.
+Acceptance requires the two prior-terminal reproductions to fail before the
+adapter fix and pass afterward; all six controls, specification and
+documentation validation, generated catalog, full local hook, CI, coverage
+and exact-head Review must pass. This does not revise the unpublished #1342
+negative Review or claim an installed end-to-end canary.
+
+### Source-bound optional recheck progress after native failure — #1340 (2026-12-30)
+
+The public #1284 recheck [run 52598331943](https://github.com/vypdev/copilot/actions/runs/52598331943)
+started its own Review Check at 19:38 UTC after the earlier native PR run
+52590136073 failed at 19:32 UTC. The older Check retained a valid
+`finished/completed` progress observation. The optional writer
+[run 52598435038](https://github.com/vypdev/copilot/actions/runs/52598435038)
+reported `projection-invalid`, while the recheck's terminal card and Review
+later succeeded. A deterministic reconstruction reproduces that exact error:
+the progress reader selected the earlier native Check instead of the active
+issue-comment Check. These are structural facts and synthetic fixtures; no
+finding text or model response is part of the evidence.
+
+The protected writer MUST use the Check of the authenticated source run and
+attempt for optional issue-comment progress and terminal state refresh. A
+comment recheck with no exact current Review Check cannot publish a terminal
+card or receipt, even when an older native PR run completed successfully. An
+earlier native PR Check, even on the same head, cannot supply its stage,
+sequence or card source. If the
+source recheck has finished, its Check has reached a clean terminal stage, or
+a newer native review supersedes it, the optional wake MUST end as `obsolete`
+without a card write or Review receipt. A missing, foreign, incomplete or
+invalid exact recheck Check MUST leave the card unchanged and report
+`workflow.status-card-observation-unavailable`, naming the exact missing
+recheck evidence. A failed stage from the exact active recheck MAY show an
+interrupted progress card; only the terminal writer can issue a receipt.
+The release 3.20.1 increment tests missing exact comment Checks against
+completed successful and still active native PR runs, with no card or receipt,
+plus the existing matching-Check publication control (three controls).
+
+```mermaid
+flowchart LR
+    R[Trusted recheck run] --> C[Exact recheck Review Check]
+    C --> P[Protected progress projection]
+    P --> U[Update one canonical card]
+    C --> O[Terminal or superseded: obsolete no-op]
+    C --> F[Missing or foreign: typed observation failure]
+    N[Older failed native Check] -. cannot supply recheck progress .-> P
+```
+
+Text equivalent: the default-branch recheck run and its exact Check authorize
+an optional progress card. An older native Check never substitutes for them.
+Terminal or superseded progress does nothing; invalid evidence reports a typed
+failure and preserves the prior card.
+
+| State | PR/card and operator effect | Recovery |
+|---|---|---|
+| Active exact recheck Check | “Review in progress” on the one card, with the prior verified result still visible; no action required yet. | Wait for terminal Review. |
+| Exact interrupted observation | Card names the observed failure without claiming approval or a terminal receipt. | Inspect the linked run and recheck after correcting the cause. |
+| Completed or superseded wake | Existing verified or newer card remains; optional writer reports `obsolete`. | None for the old wake. |
+| Exact Check missing or foreign | Prior card remains; writer names unavailable recheck evidence. | Inspect the source run and Check; retry only after evidence exists. |
+| Terminal recheck succeeds | Current-head card and Review use the independent terminal handoff. | Existing guarded approval policy applies. |
+
+The Check reader is an infrastructure adapter for authenticated GitHub run,
+application, external ID, attempt and complete Check inventory. The writer
+selects that source before invoking the existing pure status-card policy and
+serialized currentness guard. The policy still owns card ordering, bounded
+size, stale-source rejection and rendering. The source run must execute on the
+trusted default branch. The PR conversation and Check summaries are untrusted
+inputs; no text from them can choose a different source. The terminal Review
+receipt and Approval remain independently source-bound. No setting, model,
+verification mode, runner, permission, threshold or durable schema changes;
+existing in-flight wakes may finish under the installed version, and rollback
+retains prior cards and failed runs. No migration or setup change is needed.
+
+**Incremental test budget: at least 11 deterministic cases.** Four Check-reader
+controls cover exact comment identity, clean terminal no-op, interrupted
+failure and foreign/incomplete provenance. Seven workflow controls cover the
+historical failed-native/active-recheck reproduction, absence of any native
+run, foreign recheck Check, completed source, completion during writer
+admission, terminal Check and newer native run. Each case uses synthetic
+markers, clocks and provider fakes; no live provider call, wait or private
+response is required. Existing terminal receipt, idempotency, duplicate-card,
+head/base and Approval tests remain in force. Changed branches and repository
+coverage gates, typecheck, lint, build, specification and documentation
+validation, full hook, CI, Codecov and exact-head Review must pass. Human
+acceptance on a current-head canary after installation checks that a pending
+recheck has at most one readable card and that the terminal Review is
+unaffected by optional progress failure. A local green test does not qualify
+installed guarded autoapproval.
+
+Update `docs/bugbot/failure-scenarios.mdx` with the exact source Check and
+obsolete/no-op recovery, then update catalog evidence and generate its view.
+Existing setup/configuration guidance stays unchanged because there is no new
+operator input. English/Spanish card wording, descriptive run links, narrow
+screen readability, plain-text status, sanitized diagnostics and zero extra
+comments follow the existing presentation contract.
+
+| Requirement | Owner | Acceptance evidence | Documentation |
+|---|---|---|---|
+| Source-bound optional progress | Check observation adapter and writer | Historical synthetic reproduction and exact/foreign Check cases | Failure scenarios |
+| Obsolete wakes preserve newer state | Writer and pure publication policy | Completed, raced, terminal and newer-run cases; no write/receipt assertions | Failure scenarios |
+| Terminal Review and Approval remain independent | Existing terminal writer and gate | Existing receipt/Approval controls plus exact-head CI/Review | Failure scenarios and guarded approval |
+
+Implementation order: reproduce the old error; bind the recheck's exact Check;
+add rejection and race controls; update SDD, docs and catalog; run complete
+local and remote gates; inspect a live canary after a trusted default-branch
+installation. Done means each table row is observable, every safety invariant
+remains enforced, the single card is current or explicitly unchanged, failures
+retain their history, and no new blocker to terminal Review or guarded Approval
+is introduced.
+
+### Test-evidence correction for a later clean recheck — #1370 (2026-12-30)
+
+The status-card writer observes a later issue-comment recheck while its exact
+Review Check and dependent ACK are still active; it rejects publication after
+the ACK has ended. The ACK later establishes the terminal Check result. A test
+MUST use a distinct authenticated recheck run, attempt, Check external ID and
+creation order after the failed native attempt; reusing the failed run with a
+substituted active Check cannot demonstrate this recovery. The test MUST model
+both provider states with the production boundaries that consume them: the
+writer publishes during active acknowledgment, and the Approval repository
+later reads the completed Review Check, trusted producer, writer receipt and
+dependent ACK bound to that recheck identity. The observer MUST also reject a
+pending or failed newer Review despite the clean card. The first failed
+findings card remains historical, the later clean current-head card is
+published from the recheck, and replaying the older failed handoff cannot
+overwrite it or publish another receipt.
+
+Incremental budget: one corrected synthetic two-source writer fixture with a
+stale replay negative control, plus three Approval repository observations
+for completed-success, pending and completed-failed newer Reviews. Assert both
+source-bound receipts, exact later creation order, one canonical card per
+transition and zero writes for the obsolete replay. The Approval observer
+asserts the newer Check's status and conclusion, exact producer and ACK
+binding, and the corresponding approval decision. A synthetic terminal Check
+whose status and conclusion are merely assigned but never consumed is not
+acceptance evidence. A rejected local attempt to publish after the ACK
+completed confirms the existing admission boundary; it is not counted as a
+pass. This changes test evidence only; it does not change writer policy,
+Review conclusions, model settings or rollout qualification.
+
+### Declared guarded gate in native status-card inventory — #1380 (2026-12-30)
+
+The failed Review of the closed 3.20.0 candidate #1379 includes a source
+handoff finding: GitHub may list the native PR workflow's guarded merge gate
+alongside its analysis producer and dependent status-card acknowledgment.
+Requiring exactly two jobs rejects that legitimate three-job inventory. The
+writer MUST admit only the declared optional gate with the same run attempt
+and workflow head, independently of job-list order. It MUST still require one
+completed producer with the expected outcome, one active acknowledgment and
+the exact current Review Check. A listed gate without the acknowledgment
+keeps the existing bounded observation and specific missing-ACK diagnostic;
+it never authorizes publication by itself. Unknown or duplicate jobs and a
+gate from another head or attempt remain source-verification failures.
+
+```mermaid
+flowchart LR
+  I[Native run job inventory] --> V{Declared names and exact identities?}
+  V -->|No| F[Keep prior card; source unverified]
+  V -->|Yes, ACK not visible| W[Bounded observation; name missing ACK]
+  V -->|Yes, producer and active ACK| C[Verify current Review Check]
+  C --> P[Publish bounded card and receipt]
+```
+
+The Job Summary still distinguishes a temporarily missing acknowledgment
+from an invalid source. The operator inspects the exact producer, ACK and
+optional gate in the linked native run before one current-head recheck. This
+change adds no Variable, permission, runner, model setting, schema or new
+approval authority. A passing status card is not a passing guarded gate.
+
+**Incremental test budget: eight cases.** Two valid three-job orderings,
+one failed actionable Review with the gate listed, one gate-visible/missing-ACK observation,
+and four rejections for a foreign
+job, wrong head, wrong attempt and duplicate gate. Existing one-job staged PR,
+two-job PR, issue-comment and actionable-finding controls remain in force.
+Acceptance requires the failing controls before the fix, focused green tests,
+typecheck, full hook, specification and documentation validators, exact-head
+CI, complete coverage and Review. A later live protected run must show the
+three-job inventory accepted before this fix counts toward guarded rollout.
+The five findings and failed Review on #1379 remain historical evidence.
+
+### Specific failed-writer diagnosis in the Review Check — #1408 (2026-12-31)
+
+**Status:** Proposed correction. **Owner:** Bugbot maintainers. **Scope:** Give a
+maintainer a safe, specific reason in the original `Copilot / Review` Check when
+the protected status-card writer rejects a native PR source. **Open decisions:**
+none. The failed [3.20.0 candidate #1405](https://github.com/vypdev/copilot/pull/1405)
+and [#1409](https://github.com/vypdev/copilot/pull/1409) show the historical gap
+in those failed candidates: the self-hosted writer recorded a specific
+workflow-source predicate, while their dependent ACK settled the Review Check
+with only “writer run failed.” The correction specified below gives later
+attempts a read-only, time-qualified diagnosis; it does not change those
+historical results. The
+writer remains the authority for publication. The ACK's read-only diagnosis
+is an observation at acknowledgment time, not proof of the writer's earlier
+internal decision.
+
+```mermaid
+flowchart LR
+  W[Exact writer run fails] --> C[Recheck current PR comparison]
+  C -->|Moved| S[Neutral superseded Review]
+  C -->|Current native PR| F[Read base, head and default workflow bytes]
+  C -->|Current comment route| L[Link exact writer run]
+  F -->|Observed mismatch| D[Name observed predicate and link writer]
+  F -->|Unavailable or trusted| L
+  D --> X[Failed Review; prior card and receipt retained]
+  L --> X
+```
+
+Text equivalent: a failed exact writer leads to one currentness check. A moved
+PR is superseded. For a current native PR, the ACK reads the base, head and
+trusted-default workflow files at the same refs used by the writer and reuses
+the existing executable classifier. An observed mismatch names the predicate;
+an unavailable, invalid or matching read links the exact writer run without
+inventing a cause. A comment-source failure follows the latter path. Every
+failure keeps the Review failed. A failure before card publication leaves the
+prior card and receipt unchanged. If artifact upload fails after the writer
+updates the card, the updated card can remain visible without a matching
+receipt; neither the card nor the failed writer authorizes Approval or merge.
+
+| State | Review Check summary | Maintainer action | Retained evidence |
+|---|---|---|---|
+| Writer queued | Existing pending Check and bounded wait. | Wait for terminal ACK. | Progress Check and source run. |
+| Target/default mismatch | “At acknowledgment, the target branch Review workflow differs from the trusted default workflow. Inspect the exact writer run: [run].” | Reconcile protected workflow versions, then request current-head Review. | Failed native Review and prior card. |
+| Candidate workflow change | “At acknowledgment, this PR changes the protected Review workflow; its native run cannot attest itself. Inspect the exact writer run: [run].” | Use the documented trusted-default migration procedure. | Failed native Review and prior card. |
+| Published Action mismatch | The Check names the missing unique published Action step and links the writer. | Repair the trusted workflow through the reviewed release path. | Failed Review and prior card. |
+| Unobservable or unrelated writer failure | The Check says the exact writer failed and links its run; it does not claim a workflow mismatch. | Inspect that run's safe source-verification and publication result, including receipt upload. | Failed Review; the prior card survives a pre-publication failure, while a post-publication receipt failure may leave an updated card without a matching receipt. |
+| PR moved before diagnosis | Existing neutral superseded Review. | Review the new comparison. | Historical failed writer and Check. |
+| Writer succeeds | Existing terminal Review and card. | Apply the guarded approval policy independently. | Exact successful writer/ACK receipt. |
+
+This changes only the failed-writer diagnostic. The acknowledgment job MUST
+first revalidate the exact current PR head and base ref. It MUST NOT turn a
+writer failure, a matching workflow read, or an API read failure into Review
+success, an Approval receipt, or a retry. The ACK does not write a card; a
+writer that fails after its card write can leave a card without a receipt. The
+native source classifier keeps its precedence: target versus default, then candidate versus
+default, then the unique published Action step. Its mismatch messages describe
+what the ACK observed **at acknowledgment**, and a direct writer-run link
+supplies the authoritative execution context. GitHub file responses are
+untrusted until the existing bounded base64 parser accepts them. The ACK uses
+its current `GITHUB_TOKEN` read capability; the writer retains PAT only on the
+self-hosted lane. No new variable, model, environment, runner, permission,
+schema, durable state, timing limit or configurable safety bypass is added.
+Existing in-flight runs retain their old Check text; deployment and rollback
+change future ACK messages only. The ACK never rewrites the card or historical
+failures.
+
+The infrastructure ACK owns the read-only provider calls and Check summary;
+the existing executable classifier owns the pure provenance decision. The
+writer still owns publication admission and the application status-card
+policy still owns card currentness. The ACK must not import PR content as
+executable code. Existing typecheck, lint, workflow contract and architecture
+checks enforce the unchanged dependency and permission boundaries.
+
+**Incremental test budget: at least seven deterministic cases.** Three
+distinct native mismatches cover target/default, candidate/default and
+published Action; two fallback cases cover unavailable and malformed file
+responses; one race moves the PR comparison after writer failure; one
+comment-source case proves that no native workflow inference is made. The
+existing successful-writer case additionally asserts zero diagnostic file
+reads. Each case asserts the exact Check conclusion, safe summary and zero
+new card/receipt writes with synthetic GitHub responses. Changed branches and
+repository coverage gates, typecheck, full hook, specification/documentation
+validation, CI, Codecov and exact-head Review remain required. After a
+reviewed installation, a live failed native canary must show a specific
+observable predicate in its Check; a clean recheck must still require the
+trusted writer and ACK. Until that observation, local tests prove the code
+path but do not qualify guarded autoapproval.
+
+Update `docs/bugbot/failure-scenarios.mdx` with the exact-Check recovery path.
+The summary remains text-first, readable on narrow screens, and uses no
+untrusted model response, raw host log, token or private metric. It creates
+no extra PR comment or notification; the original Check remains the one
+primary surface.
+
+| Requirement | Owner | Acceptance evidence | Documentation |
+|---|---|---|---|
+| Name only observed workflow mismatches | ACK adapter and existing classifier | Three native mismatch cases; live failed canary | Failure scenarios |
+| Preserve fail-closed result under missing evidence and races | ACK currentness and fallback | Invalid/unavailable, moved-PR and comment cases | Failure scenarios |
+| Preserve independent publication and approval authority | Protected writer and guarded policy | Existing terminal writer/ACK and Approval tests; exact-head CI/Review | Guarded approval and failure scenarios |
+
+Implementation order: reproduce the generic failed Check; add read-only
+classification and negative controls; update this SDD, catalog and operator
+documentation; run the full local and remote gates; inspect a live installed
+canary. Done means each table row is observable, the Review never becomes green
+from an ACK-only inference, the protected writer retains publication authority,
+all seven cases and coverage gates pass, and the same-SHA Review is valid.
+
+### Settling the producer after a completed Review Check — #1415 (2027-01-01)
+
+The failed promotion candidate [#1415](https://github.com/vypdev/copilot/pull/1415)
+identified an eventual-consistency gap: the exact Review Check can be
+completed while GitHub still lists its producer job as queued, running, or
+completed without a conclusion. The writer previously treated that temporary
+job projection as a final source mismatch even when the producer, ACK and
+optional gate identities matched. The failed Review and gate of #1415 remain
+negative evidence; this correction applies only to later attempts.
+
+The protected writer MUST keep its existing complete job inventory, exact
+run/attempt/head/job names, authenticated actionable marker, current PR and
+Review Check guards. If only the exact producer status or conclusion has not
+settled, it MUST repeat read-only observation within the existing eight-read
+window while rechecking source currentness. It MAY publish a terminal card
+and receipt only after the producer has the expected completed conclusion and
+the required ACK is active. A complete one-job inventory with a foreign producer
+name, head, or attempt, or a non-null conclusion contrary to the Review Check,
+MUST fail immediately. An empty or incomplete inventory and an exact producer
+whose dependent ACK has not appeared remain bounded retryable observations.
+The same rule applies to the two-job handoff,
+the declared gate-before-ACK projection and the historical completed one-job
+PR handoff. A producer with a conflicting non-null conclusion, foreign
+identity, or a terminal ACK remains blocked immediately. Exhaustion reports
+the specific unsettled-producer observation without a card or receipt.
+
+```mermaid
+flowchart LR
+  C[Completed exact Review Check] --> J[Read exact producer and ACK inventory]
+  J -->|Producer unsettled| W[Bounded read-only retry and source reread]
+  W --> J
+  J -->|Expected producer and active ACK| P[Publish guarded card and receipt]
+  J -->|Contradiction or exhausted wait| B[Failed observation; prior evidence retained]
+```
+
+Text equivalent: a completed Check alone cannot authorize publication. The
+writer waits for the exact producer outcome, preserves currentness, and either
+publishes after the active ACK is verified or fails with the prior card and
+receipt retained. The provider adapter owns transient job classification;
+application and domain approval decisions do not change. There is no new
+setting, timeout, model call, runner, permission, retry of the producer, or
+approval mutation. Existing in-flight writers keep their installed behavior;
+rollback preserves all checks and receipts already written.
+
+**Incremental test budget: six distinct writer cases.** Cover an unsettled
+failed producer with queued ACK, a gate-before-ACK projection, a never-settling
+producer that exhausts the fixed window without writes, a contradictory
+non-null producer conclusion that fails immediately, a terminal ACK that fails
+immediately even while the exact producer is unsettled, and the historical
+one-job producer projection. Retain the existing exact-identity, failed
+actionable marker, ACK and currentness controls. Update the operator failure
+guide and catalog evidence. Acceptance requires focused tests, the complete
+repository hook, specification/documentation validators, exact-head CI and
+public diff coverage, then a Review without open actionable findings. This
+does not qualify guarded autoapproval or Luna → Sol verification.
+
+## 2027-01-02 amendment: issue-comment Approval refresh job in terminal writer (#1420, #1435)
+
+The twelfth 3.20.1 candidate Review found an exact native issue-comment
+handoff that the protected status-card writer could reject because the
+installed caller declares a third job, `Refresh Approval after current-head
+recheck`. That job observes the completed Review and wakes the Approval
+observer; it is not the Review producer or the writer acknowledgment. The
+writer MUST accept at most one job with that exact name in the issue-comment
+source inventory, provided every listed job belongs to the source run's head
+and attempt. It MUST still require exactly one completed producer with the
+expected Review conclusion and one active acknowledgment before publishing
+the terminal card and receipt. The optional refresh conclusion cannot
+authorize Review or block publication of an already valid Review. A temporary
+producer-plus-refresh inventory without the acknowledgment remains a bounded
+read-only wait. Unknown, duplicate, wrong-head and wrong-attempt jobs fail
+closed. Native PR workflows retain their separately named optional guarded
+gate; no arbitrary third job becomes trusted.
+
+```mermaid
+flowchart LR
+  R[Exact comment Review and source run] --> J[Read producer, ACK and optional refresh]
+  J -->|ACK not visible| W[Bounded reread]
+  W --> J
+  J -->|Exact producer and active ACK| P[Publish card and receipt]
+  J -->|Unknown, duplicate or foreign job| B[Reject and retain prior card]
+```
+
+Text equivalent: the Approval refresh job may coexist with a valid comment
+Review but does not replace either evidence-bearing job. The publisher waits
+for a temporarily missing ACK, publishes only after exact producer and ACK
+proof, and rejects any job outside the bounded inventory. There is no new
+permission, runner, model call, threshold or Approval decision.
+
+**Incremental test budget: seven distinct cases.** Cover a successful
+three-job comment Review, an actionable failed Review with a skipped refresh,
+producer-plus-refresh before the ACK, an unknown job, a duplicate refresh,
+a foreign refresh head and a foreign refresh attempt. Retain the existing
+two-job comment and optional native PR gate controls. Acceptance requires
+focused tests, the complete hook, validated SDD/catalog and documentation,
+generated bundles, exact-head CI and coverage, and a new Review without open
+actionable findings. The twelfth failed Review remains negative evidence;
+this correction does not qualify guarded autoapproval or Luna → Sol.
+
+## 2027-01-02 amendment: resolve Review-body-only findings (#1420, #1440)
+
+An unanchored finding can be published with its durable marker only in the
+bot-owned Review body. The final state projection already counts that marker,
+but the next analysis previously loaded prior IDs only from issue and inline
+comments. A fixed Review-body-only finding could therefore remain open forever.
+The failed Reviews on #1420 remain historical evidence; a later source fix
+does not retrospectively make them pass.
+
+```mermaid
+flowchart LR
+  R[Trusted Review body marker] --> C[Complete paginated context read]
+  C --> P[Bounded previous-findings prompt]
+  P -->|Exact fixed or obsolete ID| V[Fresh trusted Review and marker check]
+  V --> U[Update that Review marker in place]
+  P -->|Still active or omitted| O[Keep marker open]
+  V -->|Mismatch or provider failure| B[Block with specific mutation failure]
+```
+
+Text equivalent: review summaries are an additional authenticated provider
+surface for existing finding IDs. Their text enters the same 100-finding and
+48,000-character prompt budget. A model omission cannot close one. A validated
+`resolved_findings` entry may update only the exact existing trusted Review
+body after a fresh read confirms one matching unresolved marker. The original
+review narrative and unrelated markers stay intact. There is no native thread
+to resolve for this surface. An active summary-only finding keeps its original
+destination instead of creating a duplicate inline comment. Missing review
+pages, a foreign author, ambiguous markers, or a failed update cannot produce
+a clean Review. The prior review's original conclusion is never rewritten.
+
+**Incremental test budget: six distinct cases.** Prove trusted summary-only
+context ingestion, exclusion of a foreign author, explicit fixed resolution
+with original text retained, active/omitted finding preservation without an
+extra comment, rejection of a fresh author or marker mismatch, and fail-closed
+provider read/update failure. Retain all existing inline-thread and issue
+marker controls. Acceptance requires the complete hook, validated SDD and
+catalog, generated bundles, exact-head CI and coverage, then a Review that
+explicitly resolves the retained #1438 marker before release merge.

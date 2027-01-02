@@ -6,6 +6,7 @@ import type { FindingsQueryPort } from '../../../ports/agent_findings_ports';
 import type { BoundIssueDescriptionQueryPort } from '../../../ports/issue_description_ports';
 import type { BoundOrganizationMembersPort } from '../../../ports/organization_members_ports';
 import type { BoundPullRequestDescriptionPort } from '../../../ports/pull_request_description_ports';
+import type { BoundDeploymentIssueOperationQueryPort } from '../../../ports/deployment_issue_operation_ports';
 import { getUpdatePullRequestDescriptionPrompt } from '../../../../prompts';
 import { logDebugInfo, logError, logInfo } from '../../../ports/logging_ports';
 import { PROJECT_CONTEXT_INSTRUCTION } from '../../../../utils/project_context_instruction';
@@ -24,6 +25,7 @@ import {
 } from '../../../policies/agent_output_locale_policy';
 import { renderPullRequestDescriptionContent } from '../../../policies/pull_request_description_content_policy';
 import { shouldPreserveClosingReference } from '../../../../domain/pull_request_closing_reference';
+import { classifyManagedPullRequestMarker, isManagedPullRequestOwnedByOperation, matchesManagedPullRequestNativeSource } from '../../../../domain/managed_pull_request';
 import type {
     PullRequestDescriptionRequest,
     PullRequestDescriptionContext,
@@ -34,6 +36,7 @@ export interface UpdatePullRequestDescriptionWorkflowDependencies {
     issueDescriptionQueryPort: BoundIssueDescriptionQueryPort;
     organizationMembersPort: BoundOrganizationMembersPort;
     aiRepository: FindingsQueryPort;
+    deploymentIssueOperationQueryPort: BoundDeploymentIssueOperationQueryPort;
 }
 
 /** Generates and publishes a PR description from an immutable, capability-scoped request. */
@@ -65,6 +68,34 @@ export async function runUpdatePullRequestDescriptionWorkflow(
             && (pending.record.headRepository !== identity.headRepository || pending.record.headRef !== identity.headRef)) throw staleDescription();
         const pendingParent = pendingPullRequestParent(details.body, context.pullRequest.number, context.issueNumber);
         if (pendingParent && details.baseBranch !== pendingParent) throw staleDescription();
+        const managedDeployment = classifyManagedPullRequestMarker(details.body);
+        if (managedDeployment.kind === 'invalid') {
+            throw new ApplicationError('workflow.stale',
+                'Deployment PR marker is malformed or repeated. Existing body retained; inspect the managed deployment identity.');
+        }
+        if (managedDeployment.kind === 'valid') {
+            const state = await dependencies.deploymentIssueOperationQueryPort.readOperation(managedDeployment.identity.issue);
+            if (state.kind !== 'current') {
+                throw new ApplicationError('workflow.stale',
+                    `Deployment marker ownership could not be established: the launcher issue has ${state.kind} deployment state. Existing body retained; inspect issue #${managedDeployment.identity.issue}, correct or remove the marker, then retry.`);
+            }
+            if (!isManagedPullRequestOwnedByOperation(managedDeployment.identity, context.pullRequest.number, state.operation)) {
+                throw new ApplicationError('workflow.stale',
+                    `Deployment marker does not match the launcher operation's recorded PR. Existing body retained; correct or remove the marker, then retry.`);
+            }
+            if (!matchesManagedPullRequestNativeSource(managedDeployment.identity, context.pullRequest.number, state.operation, {
+                authorLogin: details.authorLogin, botLogin: context.botLogin,
+                repository: identity.repository, headRepository: identity.headRepository,
+                headRef: identity.headRef, headSha: identity.headSha, baseRef: details.baseBranch,
+                releaseTree: context.deploymentBranchTrees?.release, hotfixTree: context.deploymentBranchTrees?.hotfix,
+            })) {
+                throw new ApplicationError('workflow.stale',
+                    'Deployment PR author, recorded source branch, or recorded head SHA does not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
+            }
+            const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
+            if (request.trigger === 'automatic') return skipped(taskId, retained);
+            throw new ApplicationError('workflow.stale', retained);
+        }
         const branches = resolveBranches(context, details);
         if (!branches) {
             return [new Result({
@@ -99,6 +130,14 @@ export async function runUpdatePullRequestDescriptionWorkflow(
         }
 
         const currentBody = details.body;
+        const preserveClosingReference = shouldPreserveClosingReference(
+            currentBody, context.mode, identity, linkedIssueNumber,
+        );
+        if (preserveClosingReference === 'source-too-large') {
+            const retained = 'PR description exceeds the closing-reference inspection budget. Existing body retained. Shorten it before requesting a replacement.';
+            if (request.trigger === 'automatic') return skipped(taskId, retained);
+            throw new ApplicationError('workflow.stale', retained);
+        }
         const diff = await dependencies.pullRequestDescriptionCommandPort.getDiff(context.pullRequest.number);
         const changes = diff.snapshot.changes;
         const diffEvidence = JSON.stringify(changes);
@@ -140,7 +179,7 @@ export async function runUpdatePullRequestDescriptionWorkflow(
             ),
         });
         const generatedDescription = extractDescription(response, context.targetLocale, linkedIssueNumber,
-            shouldPreserveClosingReference(currentBody, context.mode, identity, linkedIssueNumber));
+            preserveClosingReference);
 
         const latest = await dependencies.pullRequestDescriptionCommandPort.getDetails(context.pullRequest.number);
         if (!isOpenPullRequestLinkIdentity(latest.identity, context.pullRequest.number)

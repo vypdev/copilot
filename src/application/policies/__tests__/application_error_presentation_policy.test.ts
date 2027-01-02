@@ -20,6 +20,9 @@ const RECOVERY_CASES: readonly Readonly<{
     english: string;
     spanish: string;
 }>[] = [
+    { recovery: { id: 'guarded-review-human-required', variables: {} },
+      english: 'Existing reviews and findings remain visible. No bot approval or passing Bugbot Review is inferred from this blocked gate.',
+      spanish: 'Las revisiones y los hallazgos existentes siguen visibles. Este bloqueo no implica una aprobación del bot ni un Review de Bugbot aprobado.' },
     {"recovery": {"id": "branch-sync-sensitive-paths", "variables": {"command": "/copilot sync-branch", "conflictCount": 10, "sensitiveCount": 1}}, "english": "No fixer, repository verifier or synchronization push was invoked; existing remote heads were preserved.", "spanish": "No se invocaron el agente corrector, los verificadores del repositorio ni la publicación de sincronización; se conservaron las referencias remotas."},
     {"recovery": {"id": "branch-sync-conflict-limit", "variables": {"command": "/copilot sync-branch", "conflictCount": 21, "limit": 20}}, "english": "No fixer, repository verifier or synchronization push was invoked; existing remote heads were preserved.", "spanish": "No se invocaron el agente corrector, los verificadores del repositorio ni la publicación de sincronización; se conservaron las referencias remotas."},
     {"recovery": {"id": "bugbot-freshness-before-publication", "variables": {"operation": "get-head-sha", "providerStatus": "http-403", "providerReference": "AB12:CD34", "reason": "provider-request-failed"}}, "english": "This evaluation published no new finding mutations. Prior findings and resolutions were retained; no passing current review was authorized.", "spanish": "Esta evaluación no publicó cambios nuevos en los findings. Se conservaron los hallazgos y resoluciones anteriores; no se autorizó una revisión actual aprobada."},
@@ -85,6 +88,27 @@ const RECOVERY_CASES: readonly Readonly<{
     { recovery: { id: 'native-candidate-preparation-unverified', variables: {} },
       english: 'The previous deployment operation was retained; this attempt did not qualify a replacement candidate or open a promotion PR.',
       spanish: 'Se conservó la operación de despliegue anterior; este intento no cualificó un candidato sustituto ni abrió una PR de promoción.' },
+    { recovery: { id: 'deploy-dispatch-admission-blocked', variables: {} },
+      english: 'This run did not start branch work or a deployment workflow. No prior operation state was verified.',
+      spanish: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. No se verificó el estado de ninguna operación previa.' },
+    { recovery: { id: 'deploy-dispatch-issue-not-started', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or start issue branch work.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.' },
+    { recovery: { id: 'deploy-dispatch-branch-preparation-blocked', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.' },
+    { recovery: { id: 'deploy-dispatch-sdd-gate-unready', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or create an SDD draft or branch.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni creó un borrador del SDD o una rama.' },
+    { recovery: { id: 'deploy-dispatch-sdd-unpublished', variables: {} },
+      english: 'This run did not dispatch a deployment workflow. The SDD draft and existing operation were retained.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue. Se conservaron el borrador del SDD y la operación existente.' },
+    { recovery: { id: 'deploy-dispatch-branch-unmanaged', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or create a branch link.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni creó un vínculo de rama.' },
+    { recovery: { id: 'deploy-dispatch-link-unverified', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or fabricate a branch link.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni inventó un vínculo de rama.' },
     {
         recovery: { id: 'progress-binary-evidence-unavailable', variables: { paths: '["lib/a.dll"]', pathCount: 1 } },
         english: 'Existing progress labels and assessments were preserved; no model assessment was made. Project verification remains a separate result.',
@@ -162,6 +186,22 @@ const RECOVERY_CASES: readonly Readonly<{
         spanish: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
     },
     {
+        recovery: { id: 'bugbot-exact-head-read-failed', variables: {
+            operation: 'pulls.list', reason: 'http-503', permission: 'pull-requests-read',
+        } },
+        english: 'No current review or approval was established by this failed lookup. Earlier attempts and existing findings remain unchanged.',
+        spanish: 'Esta búsqueda fallida no acreditó un Review ni un Approval actuales. Se conservaron los intentos anteriores y los hallazgos existentes.',
+    },
+    {
+
+        recovery: { id: 'branch-comparison-read-failed', variables: {
+            operation: 'repos.compareCommits', reason: 'http-404', permission: 'contents-read',
+        } },
+        english: 'This comparison did not update a branch recommendation. Existing issue and PR state was preserved; the failed run remains failed.',
+        spanish: 'Esta comparación no actualizó ninguna recomendación de rama. Se conservaron la issue y la PR; la ejecución fallida sigue fallida.',
+    },
+    {
+
         recovery: { id: 'execution-setup-pending-link-invalid', variables: {} },
         english: 'The invalid or conflicting link was not changed by this setup. No new Review or Approval was established.',
         spanish: 'Esta preparación no modificó el vínculo inválido o en conflicto. No se acreditó un Review ni un Approval nuevos.',
@@ -170,6 +210,7 @@ const RECOVERY_CASES: readonly Readonly<{
         recovery: { id: 'execution-setup-unclassified', variables: {} },
         english: 'Existing issue and PR state was preserved. This failed setup did not establish a new action result, Review or Approval.',
         spanish: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un resultado nuevo de la acción, Review ni Approval.',
+
     },
     {
         recovery: { id: 'branch-sync-resolution-invalid', variables: { validationCode: 'sdd-catalog-invalid', command: '/copilot sync-branch' } },
@@ -377,9 +418,79 @@ describe('application error presentation policy', () => {
         },
     );
 
+    it.each(['en-US', 'es-ES'] as const)('shows a bounded compare reason and recovery action in %s', locale => {
+        const error = new ApplicationError('provider.not-found', 'SECRET_PROVIDER_BODY', {
+            correlationId: CORRELATION_ID,
+            recovery: { id: 'branch-comparison-read-failed', variables: {
+                operation: 'repos.compareCommits', reason: 'http-404', permission: 'contents-read',
+            } },
+        });
+        const rendered = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog(locale).message);
+        expect(rendered).toContain('http-404');
+        expect(rendered).toContain('contents-read');
+        expect(rendered).toContain(CORRELATION_ID);
+        expect(rendered).not.toContain('SECRET_PROVIDER_BODY');
+    });
+
+    it.each([
+        { code: 'provider.unavailable', reason: 'http-503', retryable: 'Yes', action: 'Retry', spanishAction: 'Reinténtalo cuando el proveedor esté disponible.' },
+        { code: 'authorization.denied', reason: 'http-403', retryable: 'No', action: 'permission', spanishAction: 'Concede el permiso documentado' },
+    ] as const)('shows the exact-head $reason cause and matching action', ({ code, reason, retryable, action, spanishAction }) => {
+        const error = new ApplicationError(code, 'PRIVATE_PROVIDER_BODY', { correlationId: CORRELATION_ID,
+            recovery: { id: 'bugbot-exact-head-read-failed', variables: {
+                operation: 'pulls.list', reason, permission: 'pull-requests-read',
+            } } });
+        const rendered = renderApplicationErrorText(error);
+        expect(rendered).toContain(reason);
+        expect(rendered).toContain('pulls.list');
+        expect(rendered).toContain(`Retryable: ${retryable}`);
+        expect(rendered).toContain(CORRELATION_ID);
+        expect(rendered).toContain(action);
+        expect(rendered).not.toContain('PRIVATE_PROVIDER_BODY');
+        const spanish = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog('es-ES').message);
+        expect(spanish).toContain(reason);
+        expect(spanish).toContain(spanishAction);
+        expect(spanish).toContain(CORRELATION_ID);
+        expect(spanish).not.toContain('PRIVATE_PROVIDER_BODY');
+    });
+
+    it.each([
+        ['deploy-dispatch-issue-not-started', 'Add the in-progress label', 'Añade la etiqueta in-progress'],
+        ['deploy-dispatch-sdd-gate-unready', 'Resolve the gate diagnostic', 'Resuelve el diagnóstico del gate'],
+    ] as const)('gives a specific bilingual deploy action for %s', (id, english, spanish) => {
+        const error = new ApplicationError('workflow.failed', 'Deployment was not dispatched.', {
+            recovery: { id, variables: {} },
+        });
+        expect(buildApplicationErrorPresentation(error).action).toContain(english);
+        expect(buildApplicationErrorPresentation(error, resolveStaticApplicationErrorCatalog('es-ES').message).action)
+            .toContain(spanish);
+    });
+
     it('covers every closed recovery variant exactly once', () => {
         expect(RECOVERY_CASES.map(({ recovery }) => recovery.id).sort())
             .toEqual([...APPLICATION_ERROR_RECOVERY_IDS].sort());
+    });
+
+    it.each(['en-US', 'es-ES'] as const)('gives a specific human-review recovery in %s text and Markdown', locale => {
+        const error = new ApplicationError('workflow.guarded-review-gate-blocked', 'PRIVATE_GATE_DETAIL', {
+            recovery: { id: 'guarded-review-human-required', variables: {} },
+        });
+        const catalog = resolveStaticApplicationErrorCatalog(locale).message;
+        const text = renderApplicationErrorText(error, catalog);
+        const markdown = renderApplicationErrorMarkdown(error, catalog);
+        const expected = locale === 'en-US' ? 'protected target-branch human roster' : 'lista protegida de revisores';
+        expect(text).toContain(expected);
+        expect(markdown).toContain(expected);
+        expect(text).toContain('COPILOT_TRUSTED_HUMAN_IDS');
+        expect(markdown).toContain('COPILOT_TRUSTED_HUMAN_IDS');
+        expect(text).not.toContain('PRIVATE_GATE_DETAIL');
+        expect(markdown).not.toContain('PRIVATE_GATE_DETAIL');
+    });
+
+    it('keeps the existing generic action for other guarded gate reasons', () => {
+        const error = new ApplicationError('workflow.guarded-review-gate-blocked', 'guarded-review-gate.writer-unconfirmed');
+        expect(buildApplicationErrorPresentation(error).action).toContain('Inspect the guarded-review-gate reason');
+        expect(renderApplicationErrorText(error)).not.toContain('human with repository write permission');
     });
 
     it('renders the exact pending-review count without alleging provider unavailability', () => {

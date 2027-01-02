@@ -1,9 +1,10 @@
 # Configurable Production-First Release Orchestration
 
-- Status: Implemented; live rollout, human UX validation, and concurrency
+- Status: Implemented baseline; #1351 exact-head reconciliation proof pending
+  final-head CI and Review; live rollout, human UX validation, and concurrency
   conformance hardening pending
 - Date: 2026-09-09
-- Last updated: 2026-10-16
+- Last updated: 2026-12-30
 - Owners: Copilot maintainers
 - Scope: release and hotfix promotion, publication, reconciliation, and cleanup
 - Related proposals:
@@ -652,6 +653,10 @@ sole authorization mechanism, for example:
 
 The operation ID, issue configuration, exact source/base pair, and live GitHub
 PR data MUST all agree.
+The PR description updater MUST preserve a valid managed deployment marker and
+its reviewed body for both automatic and command-triggered generation. A
+malformed or repeated deployment marker blocks the update with a specific
+identity diagnostic before any model call or body write.
 
 PR creation is idempotent:
 
@@ -2302,3 +2307,571 @@ failure from the two unresolved earlier failures. This correction is complete
 only when both internal workflows, the contract validator, these four cases,
 the SDD/catalog, and the guide agree, and a fresh preparation run proves a
 candidate without skipping the hook.
+
+### Report a blocked deploy-label dispatch — #1268 (2026-12-20)
+
+**Observed behavior.** The `deploy` event on release issue #1265 finished green
+without starting the release workflow. The remote release ref existed, but the
+issue had no verified GitHub linked branch. The Issue route correctly withheld
+dispatch because branch readiness was false, yet it emitted no deployment result.
+The exact link state at the earlier event is not archived; retain that limit.
+The later explicit preparation run and failed promotion Review are separate
+facts and must not be reclassified by this correction.
+
+```mermaid
+flowchart LR
+  L[Deploy label event] --> R{Exact linked branch and SDD ready?}
+  R -- yes --> D[Dispatch configured workflow once]
+  R -- no --> B[Fail Issue job with specific blocked result]
+  B --> H[Repair link and rerun, or use reviewed explicit dispatch]
+```
+
+**Contract and UI.** For an admitted release or hotfix deploy-label event, the
+Issue route MUST dispatch only after its existing exact branch-readiness proof.
+If the branch, required SDD, or issue admission is unready, it MUST publish a
+failed `DeployAddedUseCase` result and fail the Issue job. The result names the
+unproved prerequisite and one safe recovery path; it never claims dispatch.
+Example: “Deployment was not dispatched: The exact linked branch for this issue
+is not verified. Repair the issue branch link and rerun the issue workflow, or
+use the documented explicit dispatch after reviewing the exact source.” The
+same information must remain legible in the Issue comment for admitted routes
+and in the Job Summary for every blocked event, including admission failures
+that deliberately suppress issue-comment writes. Ordinary non-deploy issue
+events remain unchanged. No branch
+link is fabricated, no duplicate release operation is started, and no new
+permission, runner, model, variable, or timeout is introduced.
+If the provider rejects dispatch or its response is lost, the result MUST name
+the intended workflow and branch, say that dispatch is unconfirmed, and direct
+the operator to inspect runs before retrying. It must not claim that no run
+started or show a generic workflow error.
+
+**Verification.** Four direct cases are required: (C1) a release deploy-label
+event with an existing remote ref but no issue-linked branch fails with the
+specific blocked result and zero dispatches; (C2) a verified branch still
+dispatches exactly once; (C3) a provider dispatch error reports an unconfirmed
+run and a read-before-retry action without generic wording; (C4) invalid,
+disabled and conflicting release admission each retain the admission error,
+add a blocked dispatch result and cause zero dispatches. Existing no-label
+and SDD-pending cases remain in force. Run the focused Issue suite, typecheck,
+specification and documentation validators, graph update and full hook. CI, coverage and
+Bugbot Review on the final PR SHA are the merge gate. Native replay of the
+missing-link path should show a failed Issue job and no release workflow; it
+must not relabel or redispatch the active #1265 operation.
+
+The first Review of [#1272](https://github.com/vypdev/copilot/pull/1272)
+on `9c2e46a7e` failed while CI, coverage and Codecov passed. Preserve that
+failure. `IssueUseCase` returns early for invalid, disabled or conflicting
+admission before the branch-readiness route; the blocked deployment result
+must also be emitted there when the event is a release/hotfix `deploy` label.
+It supplements the specific admission error, with zero branch preparation or
+dispatch. A non-deploy event retains its existing admission-only result.
+The C4 controls failed before correction and passed afterward. Repeat the
+focused suites and all final-SHA gates. The failed
+Review is not reclassified by the local correction.
+
+Review on `9f2d86990` failed with two more findings while CI, coverage and
+Codecov passed. Preserve that failed Review. Admission is decided in
+`common_action.ts` before `IssueUseCase` runs, so a deploy-label event stopped
+there MUST carry the blocked-dispatch result in the returned Job Summary and
+fail the job; a disabled durable operation MUST NOT turn that explicit event
+into a successful no-op. Do not start branch work, publish an issue comment,
+or change the durable operation from a blocked admission. The blocked result
+carries a typed recovery ID so the static English or Spanish Job Summary
+can render its specific reason and action without replaying internal result
+steps or relying on a generic `workflow.failed` message alone.
+The first local full hook rejected a provisional summary implementation that
+read `Result.steps` and `Result.id`: one architectural suite failed while the
+other 1,000 suites passed. No commit or remote push resulted from that hook.
+The typed recovery presentation replaced it; the architectural and focused
+controls then passed. Preserve that failed attempt as local negative evidence.
+An admitted SDD
+draft whose branch preparation fails MUST say to repair branch preparation,
+not to complete publication on a branch that does not exist. A drafted SDD
+with a verified branch but failed publication retains the publication
+recovery action.
+
+Three direct cases extend the incremental budget to **seven**: (C5) invalid,
+conflicting and disabled durable deploy-label admissions are blocked at the
+runtime gate with a specific dispatch result and zero route calls; (C6) a
+drafted SDD with failed or incomplete branch preparation directs the operator
+to repair that preparation before rerunning; (C7) a stopped admission renders
+the bounded dispatch reason and action in the Job Summary without an Issue
+comment or configuration write. All three regressions failed before correction
+and passed afterward. Repeat the full
+hook, documentation/specification validators, graph update and exact-head CI,
+coverage, Codecov and Bugbot Review. Neither failed Review is reclassified.
+
+Review on `e24357d4a` also failed after CI, coverage and Codecov passed.
+Preserve that failed Review. A waiting or blocked SDD gate can have no draft or
+branch; its deployment diagnostic MUST ask the maintainer to resolve the gate
+or answer its questions, rather than to publish a nonexistent draft. An
+eligible release or hotfix whose `in-progress` workflow has not started MUST
+name that prerequisite, not misclassify the issue as unadmitted. If
+issue-managed branches are disabled, either early configuration guard MUST
+also emit the blocked deployment result for an explicit deploy-label event.
+All three paths withhold dispatch; only the applicable cause and recovery are
+shown in the Issue result and localized Job Summary.
+
+Five direct cases, C8–C12, extend the incremental budget to **twelve**: C8
+covers an SDD gate waiting before draft publication; C9 covers eligible but
+unstarted deploy intent; C10 covers both early unmanaged-branch guards, with
+and without the SDD gate. C11–C12 verify specific English and Spanish recovery
+actions for the new unstarted and undrafted causes. The four workflow
+executions failed before correction and passed afterward; the two presentation
+controls verify their localized recovery contract. Repeat focused Issue and presentation suites, typecheck,
+specification and documentation validation, graph update, build and the full
+hook. The final SHA still requires CI, coverage, Codecov and Bugbot Review;
+no failed Review is retroactively qualified.
+
+### Preserve a published release through sync conflicts and reviewed recovery — #1279 (2026-12-20)
+
+**Observed behavior.** Release #1265 published version 3.19.0 and entered
+`reconciliation_pending`. Its first development sync could not be completed
+automatically and the workflow gave a generic failure. A reviewed sync PR was
+later merged into `develop`, but its final head advanced beyond the SHA stored
+when the PR was created. The deployment close event was skipped after its PR
+description lost the managed marker (tracked separately in #1281). The exact
+provider status behind the original sync failure is not established by the
+archived workflow; the HTTP 409 mapping below is a deterministic contract test,
+not a retrospective assertion about that run.
+
+```mermaid
+flowchart LR
+  P[Published; reconciliation pending] --> C{Sync merge result}
+  C -->|conflict| B[Blocked with specific retryable cause; publication retained]
+  B --> R[Resolve sync branch conflict]
+  R --> U[Resume same operation; record managed PR]
+  U --> M[Review and merge PR]
+  M --> V{Identity and ancestry verified?}
+  V -->|yes| D[Reachability, cleanup and completion]
+  V -->|no| F[Blocked without republishing or closing]
+```
+
+Text equivalent: a sync conflict keeps the published release and an actionable
+failure. The operation retains its chosen sync branch. After resolving the
+conflict, resume the same operation so the Action creates and records its
+managed PR; review and merge that PR afterward. The existing operation then
+verifies identity, ancestry and target reachability before cleanup. Missing
+proof stays blocked.
+
+**Contract and UI.** The Git adapter MUST map a source/target conflict to a
+typed, retryable `provider.conflict` and unavailable-provider errors to their
+semantic categories without exposing provider response text. The application
+MUST retain publication receipts and persist a reconciliation-specific blocked
+message. Example: “Release 3.19.0 is published; development reconciliation
+needs attention. GitHub reported conflicting source and target trees for the
+sync branch. Resolve them on that branch, resume the same deployment to create
+its managed PR, then review and merge it.” An operator MUST NOT
+start another release or republish the
+version to recover this phase. This adds no user setting, permission, runner,
+credential or schema migration; the existing issue mutex and resume-only
+workflow remain in force.
+When preparation fails before PR creation, the chosen sync branch MUST be
+persisted with the blocked receipt, but no PR or cleanup SHA may be invented.
+Retry MUST keep that branch even if current merge rules would select a direct
+path. A branch inconsistent with the operation identity MUST block before a
+provider write. An unrecorded manually merged PR is not recovery evidence;
+the operator must resume first so the Action records the managed PR.
+
+For an already **merged** managed sync PR whose final head differs from its
+stored SHA, recovery MUST prove the marker, operation, issue, repository, PR
+number and branches; prove that both the stored sync SHA and published source
+are ancestors of the final head; prove that the final head is in the PR merge
+commit; and prove the merge commit and published source are reachable from the
+target. The last two checks use the existing acceptance path. If any proof
+fails, recovery MUST block without closing the issue or repeating publication.
+Once the later head is proven, recovery MUST record that reviewed head as the
+sync branch cleanup SHA before completing the target. Cleanup MUST compare the
+branch with this verified SHA, so a moved or unexpected branch still blocks.
+The same proof and SHA update MUST run when the merged PR event arrives before
+an operator resume. Both event and resume paths converge on the acceptance
+boundary; neither may mark the target complete using a stale cleanup SHA.
+If the provider cannot be read during those ancestry checks, recovery MUST
+record a specific retryable provider failure with the publication receipt
+intact and no provider response text in the issue or Job Summary.
+This applies equally to the final target reachability reads for the merge
+commit and published source, on both the merge-event and resume paths.
+An **open** PR with a moved head remains blocked under the existing frozen-head
+rule. This narrow exception exists only after a merged sync PR and does not
+authorize replacing a promotion PR or an unmerged reconciliation head.
+
+**Numeric regression budget and acceptance.** Eighteen new distinct controls are
+required: two adapter status/sanitization cases (HTTP 409 and 503); one
+application conflict/receipt case; one merged descendant completion case; and
+three missing-ancestry cases (stored head, published source, merge head); and
+one open moved-head rejection; one unavailable-provider ancestry case; and one
+reviewed-head cleanup SHA case; one conflict-to-recorded-PR retry case; and one
+mismatched recorded sync branch rejection. The conflict retry must prove that a
+change in current merge rules cannot discard the recorded sync-branch choice.
+Two event-path controls prove that a merged descendant is pinned before cleanup
+and an unproven descendant blocks without cleanup or issue closure.
+Four target-read controls cover merge and published-source reachability failures
+on both the merge-event and resume paths; each must retain a retryable,
+provider-specific diagnosis without exposing the provider response.
+Existing PR identity, target reachability, publication receipt and
+resume workflow cases remain mandatory. Use deterministic fakes, preserve
+repository-wide coverage and full hook gates, and review exact-head CI,
+coverage and Bugbot Review. Live recovery of #1265 MUST verify the existing
+published tag/package/Release, complete its durable phase and issue without
+republishing, and retain the prior failed attempts as audit evidence. The
+operator guide and traceability ledger MUST agree with these rules.
+
+### Hotfix dispatch contract and safe failures — #1327 (2026-12-28)
+
+**Status and evidence.** This is a proposed correction to the issue-side
+launcher; it does not claim that #1325 has been promoted. On #1325 the `deploy`
+event and one rerun both ended at `DeployAddedUseCase` with
+`provider.unavailable`; neither produced a visible `Task - Hotfix` run or PR.
+The provider's HTTP status was not recorded, so the exact cause remains
+unproved. The installed launcher converts release issue IDs to text but sends
+hotfix IDs as numbers. GitHub documents non-boolean `workflow_dispatch` inputs
+as strings ([workflow dispatch inputs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#providing-inputs)).
+
+```mermaid
+flowchart LR
+  A[Authorized deploy label] --> B[Issue launcher]
+  B --> C[String dispatch inputs]
+  C --> D[GitHub workflow dispatch]
+  D --> E[Accepted request or classified failure]
+  E --> F[Verify run before retry or promotion]
+```
+
+Text equivalent: an authorized deploy label reaches the issue launcher, which
+sends typed inputs to GitHub. An accepted request still requires run observation;
+a failure produces a safe category and recovery action before any retry.
+
+The launcher MUST send the issue ID as a decimal string for both release and
+hotfix. Its semantic dispatch port MUST reject numeric input at type-check time;
+Boolean inputs remain valid for workflows that explicitly declare them. A
+successful API response MUST mean only that dispatch was requested, not that a
+run, PR, tag or publication has completed. Before retrying an ambiguous failure,
+the operator MUST inspect the workflow run list for the same issue/ref to avoid
+duplicate preparation. Existing issue labels, branch and completed external
+effects MUST be retained.
+
+For every unconfirmed dispatch result, the semantic error's `retryable` flag
+MUST be false even when the underlying provider category normally permits a
+retry. This includes transient transport, HTTP 408/5xx, rate limit, conflict,
+and an already classified retryable `ApplicationError` from the dispatch port.
+The HTTP/category diagnosis remains specific and provider text stays private;
+the false flag prevents machine consumers from replaying a side effect whose
+acceptance was not observed. Run-list and issue-state inspection can authorize
+a later explicit attempt if no launch occurred. Test budget for this delta:
+one classifier table covering the existing HTTP categories, one transient
+transport control, one preclassified-error control, and one issue-workflow
+control proving that dispatch remains unconfirmed and the board is not moved.
+
+The launcher MUST request the workflow before moving the issue on the project
+board. A rejected or ambiguous dispatch MUST leave that board move unattempted.
+Once dispatch is accepted, a board update failure MUST be reported as a
+separate result while the successful dispatch remains visible. A board error
+MUST NOT be classified as a dispatch error or imply that accepted preparation
+was canceled. A 404 recovery MUST acknowledge both a missing target and
+restricted credential visibility; the status alone cannot distinguish them.
+
+HTTP 401 MUST report invalid credentials; 403 without rate-limit evidence MUST
+report denied authority; 403 with a depleted rate limit and 429 MUST report a
+rate limit; 404 MUST report that the target was not exposed to the credential
+without asserting whether a ref or permission is missing; 409 MUST report a
+conflict; 400 and 422 MUST report a dispatch contract error; 408 and 5xx or recognized
+transport failures MUST report provider unavailability. Other 4xx responses and unknown failures MUST
+remain unclassified and require correlation-based investigation. No raw provider
+body, headers, token, issue text, or stack trace may enter the public error.
+The provider cause remains private. Existing `deploy-label` and
+`hotfix-workflow` settings and their precedence do not change; there is no new
+setting, permission, durable schema, runner or migration. Manual dispatch and
+publication remain separate explicitly authorized operations.
+
+Representative blocked issue/Job Summary content:
+
+```text
+Hotfix 3.19.1 — preparation was not confirmed.
+Completed: the hotfix branch is retained; no preparation run is confirmed.
+Next: inspect Task - Hotfix runs for this issue and branch before retrying.
+Cause: workflow dispatch rejected the request (HTTP 422; provider.contract-invalid).
+Details: correlation ID in the Action summary. No provider response body shown.
+```
+
+Pending, accepted, retried, canceled and completed states retain the existing
+deployment dashboard and issue links. This blocked view uses plain text before
+the stable code; it is readable without color, emoji or raw logs in en-US and
+the configured repository locale. It updates the existing issue result rather
+than adding a routine comment or notification. A 204 dispatch response is an
+accepted request, not completion evidence. A failed or canceled run remains
+failed even if a later authorized run succeeds.
+
+The risk-derived minimum is **25 distinct controls**: two release/hotfix input
+type cases, ten distinct HTTP status classifications (400, 401, 403, 404, 408,
+409, 422, 429, 503 and other 4xx), three 403 rate-limit versus permission cases
+(depleted primary limit, retry-after and Headers-like provider response),
+one recognized transport failure, one unknown-status case, one private-body
+sanitization case, one adapter request-contract case, and one issue-result
+recovery/retained-state case. Parameter rows count only for distinct behaviors.
+Four additional controls cover ambiguous 404 recovery, dispatch-before-board
+ordering, a board exception after accepted dispatch, and a board failure result
+after accepted dispatch. One localized-content control covers the same hidden
+resource guidance in English and Spanish. The extra HTTP control distinguishes
+a contract-rejected 400 from an unclassified other 4xx response.
+Use deterministic provider fakes, no live dispatch. All added pure branches
+require 100% branch coverage; changed use case and adapter lines require the
+repository coverage gate, full hook, specification and documentation validation,
+and final-SHA CI/Codecov/Review. The operator must also inspect one public
+failed and one accepted run without inferring publication from the dispatch.
+
+Acceptance: a hotfix and release issue both dispatch a string issue ID; each
+listed HTTP/transport class produces the corresponding safe code and action;
+private provider text is absent from JSON, issue and Job Summary; an ambiguous
+failure preserves state and directs run inspection; no launch result is
+presented as a completed promotion; a board failure never erases a confirmed
+dispatch. Update the hotfix guide and error reference
+with this recovery path. Rollback restores the previous launcher only after
+verifying that no active hotfix requires the corrected input contract.
+
+## Release Review Repair: Sync Merge Errors and Admission Truth (#1343)
+
+The exact-head Review of the unpublished 3.20.0 promotion (#1342) identified
+two operator-facing defects. The sync-branch merge adapter collapsed a rejected
+credential into permission denial, missed secondary rate-limit evidence on HTTP
+403, and treated HTTP 422 as retryable unavailability. The blocked deploy-label
+message also asserted retention of an existing operation without establishing
+that any prior operation existed. These are source-level findings, not proof
+that either condition occurred in the release run. The failed Review remains
+visible until a corrected candidate receives its own checks and review.
+
+| Observed branch merge result | Public category | Operator action |
+|---|---|---|
+| HTTP 401 | `authorization.credential-invalid` | Repair the credential before a new attempt. |
+| HTTP 403 with rate-limit evidence or HTTP 429 | `provider.rate-limited` | Wait for the provider limit, then inspect state and retry if needed. |
+| HTTP 403 without rate-limit evidence | `authorization.denied` | Review the required permission. |
+| HTTP 409 | `provider.conflict` | Resolve the named sync branch, then resume the recorded operation. |
+| HTTP 404 | `provider.not-found` | Verify the target reference and credential visibility. |
+| HTTP 400 or 422 | `provider.contract-invalid` | Review the supported API contract before retrying. |
+| Unknown transport or HTTP 5xx | `provider.unavailable` | Inspect the current operation and provider condition. |
+
+Text equivalent: the adapter classifies the exact provider failure, retains the
+specific 409 branch-conflict recovery, and never copies provider text into the
+Issue result or Job Summary. The application use case still owns the durable
+operation; this error mapping does not publish, dispatch or alter branch state.
+The GitHub adapter MUST reuse the shared safe status classifier rather than
+introducing a second status hierarchy. Its private exception remains the cause
+of the semantic `ApplicationError`, while the public message contains only the
+sync-branch identity, safe HTTP status and recovery. No new Variable, secret,
+permission, runner, workflow trigger, durable schema or configuration default
+is introduced. Existing in-flight operations keep their prior revision and
+the replacement workflow remains the reviewed migration path.
+
+For a blocked admission with no observed previous operation, the Issue result
+MUST say: “Deployment was not dispatched. This run did not start branch work or
+a deployment workflow. No prior operation state was verified.” The Spanish
+view MUST state the same retained facts. If a previous operation exists, this
+result still does not certify its state; the operator checks that operation
+before manual dispatch. The message updates the existing Job Summary/result,
+without a new comment or notification. A successful or failed publication in
+another run is never reclassified by this admission message.
+
+Incremental deterministic budget: **twelve distinct cases**, ten adapter rows
+(400, 401, denied 403, rate-limited 403, 404, 409, 422, 429, 5xx and unknown transport)
+and two localized retained-state renderings (English and Spanish). Each adapter
+row asserts its code, retryability, 409 recovery where applicable, no provider
+body in the public message, and zero branch create/delete calls. The message
+controls assert no unverified prior-operation claim. The existing dispatch,
+reconciliation, idempotency, privacy and approval controls remain in force.
+Run the focused tests, the complete hook, specification and documentation
+validators, CI, coverage and exact-head Review on the final candidate. The
+operator guide must show both the safe status distinctions and the admission
+limit. Acceptance requires every mapped category and localized message to
+match this table while the unpublished candidate stays unpromoted until all
+current-head findings are resolved. Rollback may restore the previous adapter
+only after checking the recorded sync operation; it must not reinterpret a
+previous failed Check as successful.
+
+| Requirement | Owner | Deterministic evidence | Operator documentation |
+|---|---|---|---|
+| Safe sync-branch merge classification without provider text | Shared GitHub error policy and deployment Git adapter | Deployment adapter status, retryability and no-mutation matrix | Deployment orchestration, sync-branch recovery |
+| Honest blocked-admission retained state in both locales | Application error message catalog and presentation policy | English and Spanish recovery renderings | Deployment orchestration, deploy-label readiness |
+| Unchanged candidate and approval trust boundaries | Deployment use case and existing protected workflows | Existing orchestration, receipt, branch and Review gates | Candidate replacement and release process |
+
+## Exact Reconciliation Head Proof (#1351; 2026-12-30)
+
+**Observed source defect and scope.** The GitHub adapter compared a published
+source SHA with a mutable sync-branch name, then read a branch ref and returned
+that later SHA as already reconciled. The branch could move between those two
+observations. The reconciliation use case likewise read the sync ref and its
+source reachability concurrently; those answers could describe different
+heads. Deterministic interleaving tests reproduced both unsafe combinations
+before the correction. No live release failure is claimed, and the historical
+failed Review of unpublished PR #1342 remains failed. This correction does not
+publish, merge a protected PR, change a tag, or reinterpret a prior receipt.
+
+**Contract and user flow.** The adapter MUST compare reachability from the
+exact commit it read, not from a mutable branch name. If that commit already
+contains the source, it MAY return that pinned SHA. Otherwise it MUST request
+the normal source merge and return the provider's merge commit receipt only on
+success. Before recording a sync-branch PR, the use case MUST require its head
+to equal the observed sync head and MUST verify source ancestry from that exact
+immutable head. A mismatch or missing ancestry MUST block reconciliation and
+retain the verified publication and recorded operation. The existing Issue
+dashboard and Job Summary are the recovery surfaces; no new routine comment
+or notification is needed.
+
+```mermaid
+flowchart LR
+  A[Read sync ref to commit SHA] --> B[Compare published source with that SHA]
+  B -->|included| C[Return pinned commit]
+  B -->|missing| D[Merge source into sync branch]
+  C --> E[Read PR and current sync head]
+  D --> E
+  E --> F{PR head equals sync head and contains source?}
+  F -->|yes| G[Record exact reviewed head]
+  F -->|no| H[Block retryably; retain publication]
+```
+
+In text: only an immutable commit can prove ancestry. A valid PR is recorded
+with the exact head that was checked. A changed PR or branch head blocks with
+“head does not match the current sync-branch head”; a head missing the
+published source blocks with “head does not contain the published source
+commit.” Both are retryable because no PR SHA has been recorded: after repairing
+the branch or PR, the operator resumes this operation and the full exact-head
+proof runs again. A previously recorded PR whose head later drifts still uses
+the existing nonretryable identity guard. The messages remain readable without
+color or emoji.
+An already merged PR still follows the existing recorded-head, merged-ancestry
+and target-reachability proof before cleanup. Pending checks, manual merge,
+cancel, retry and later resume retain their existing states and ownership.
+
+**Architecture and boundaries.** `GithubDeploymentGitRepository` owns GitHub
+ref and comparison calls. `ReconciliationHandler` owns the decision to record
+or block a managed PR through the existing credential-bound `DeploymentGitPort`.
+The repository returns a commit SHA; the use case never infers ancestry from a
+branch-name comparison. No Variable, secret, permission, runner, workflow
+trigger, configuration default, durable field or migration changes. Existing
+back-merge modes and production-first ordering remain fixed. Provider errors
+retain their prior safe classifications and private causes; the blocked public
+messages contain no provider body or token. Rollback must not bless an
+unverified sync PR as reviewed. GitHub's [Compare two commits REST
+contract](https://docs.github.com/en/rest/commits/commits#compare-two-commits)
+accepts commit SHAs; a read-only comparison of two known repository commits
+confirmed the SHA form used by this adapter.
+
+**Incremental test budget: five behavior cases.** One interleaving moves the
+branch between comparison and ref read and must never return the unrelated
+head; one already-contained source returns its pinned commit without a second
+merge; one missing source uses the normal merge receipt; one mismatched PR and
+sync head blocks before ancestry is queried; one matching PR head without
+source ancestry blocks before PR persistence; both blocks assert retryability
+and require a fresh exact-head proof on resume. Existing merge-status, retry,
+published-state preservation, merged-PR ancestry and cleanup controls remain
+mandatory. Changed branches require complete coverage, the full local hook,
+specification and documentation validators, and exact-head CI, Codecov and
+Review. There is no live deployment acceptance claim from synthetic tests.
+
+**Acceptance and traceability.** Given a branch that moves after an earlier
+comparison, the adapter compares the newly read immutable SHA and cannot
+return it without a matching source proof. Given a PR at another head or a
+head lacking the published source, the handler records neither `syncSha` nor
+merge readiness and shows the distinct blocked recovery. Given a valid pinned
+head, it records that head under the existing operation and GitHub still owns
+required checks and merge protection. Adapter tests and deployment phase
+handler tests prove these cases; `docs/issues/deployment-orchestration.mdx`
+explains recovery. The catalog must record the updated release contract.
+
+## 2026-12-30 amendment: merged direct reconciliation head proof (#1364)
+
+**Observed gap and decision.** The unpublished 3.20.0 candidate
+[#1361](https://github.com/vypdev/copilot/pull/1361) failed native Review with a
+finding on direct reconciliation. A merged managed direct PR bypassed the
+open-PR frozen-head check, while acceptance independently proved target
+reachability of the merge commit and published source without proving which
+final reviewed head the merge included. This amendment extends the existing
+merged-sync ancestry rule to a merged direct PR: its final reviewed head MUST
+descend from the immutable stored release SHA and MUST be an ancestor of the PR
+merge commit before completing that target. The target must still contain the
+merge commit and published source. An open moved-head PR remains blocked. No
+new backmerge mode, Variable, permission or publication effect is introduced.
+
+```mermaid
+flowchart LR
+  A[Managed direct PR is merged] --> B[Final head contains stored release SHA]
+  B --> C[Merge commit contains final head]
+  C --> D[Target contains merge and published source]
+  D --> E[Complete reconciliation target]
+  B & C & D -->|Missing or unreadable proof| F[Keep publication; block completion]
+```
+
+The diagram means that a positive target-branch reachability check cannot
+replace a head-to-source or merge-to-head proof. The application use case owns
+the acceptance order and blocked state; the existing semantic Git port asks
+immutable-commit ancestry questions; the GitHub adapter owns provider calls.
+The same acceptance boundary runs for a merged PR event and durable resume.
+The Job Summary and issue dashboard name `Merged direct reconciliation PR`
+when a proof is false, or a retryable final-head ancestry read failure when
+the provider is unavailable. Neither result closes the launcher, cleans up
+branches, reruns publication or includes a provider response body. The
+operator inspects the merged PR, repairs provider access if needed, and resumes
+the same operation. Rollback preserves the publication receipt and leaves an
+unverified target pending; it never marks that target complete by inference.
+
+**Incremental test budget: five distinct cases.** Two false-ancestry cases
+separately remove source-to-head and head-to-merge proof; one positive direct
+descendant proves both; one unavailable Git read remains retryable; and one
+durable-resume case proves that a previously merged direct PR cannot bypass
+the acceptance boundary. Existing sync-branch descendant, identity,
+target-reachability, cleanup and duplicate-publication controls remain in
+force. Run the focused deployment suites, full hook and coverage,
+specification/docs validators, then exact-head remote CI and Review. Update
+the release catalog, traceability ledger and deployment recovery guide.
+Synthetic tests do not constitute a live release acceptance claim.
+
+## 2027-01-02 amendment: discovered merged reconciliation PRs use final-head proof (#1420)
+
+A publication continuation may discover an already merged managed reconciliation
+PR before its number has been recorded in durable state. The planning route MUST
+record the exact PR identity and apply the same final reviewed-head ancestry
+and merge-inclusion proof as a merged PR event or durable resume. It MUST NOT
+apply the open-PR exact-head comparison first: that would reject a legitimate
+merged descendant before the stronger final-head proof runs. An open moved-head
+PR remains blocked. A false or unavailable merged proof keeps the publication
+receipt and target pending; no cleanup or second publication occurs.
+
+The operator sees a specific merged-head diagnosis. An unavailable provider
+read is retryable after access recovers; a false immutable ancestry or
+merge-inclusion proof is nonretryable and requires maintainer inspection, not
+automatic resumption of the same blocked state. This changes no
+backmerge mode, branch protection, credential or publication effect. Two
+incremental tests cover a discovered merged direct descendant with complete
+proof and one missing stored-source ancestor; existing event, resume, sync
+and provider-failure controls remain mandatory. Acceptance requires the
+focused suite, full hook, specification/docs validators, final-SHA CI,
+coverage and Review.
+
+## 2027-01-02 amendment: discovered merged sync proof and no-content merge recovery (#1420, #1428, #1429)
+
+The ninth candidate Review found two reconciliation gaps. A publication
+continuation that discovers an already merged sync PR may have no durable
+`syncSha` yet. The planner MUST verify that the current named sync branch
+contains that PR's reviewed head, then persist that exact head with the managed
+PR identity before running the existing final-head, published-source,
+merge-inclusion and target-reachability proof. It MUST NOT substitute an
+undefined head or treat a matching branch name alone as proof. Missing or
+unreadable branch ancestry blocks completion while retaining publication.
+After a merge, the branch may have advanced, so containment is required;
+equality with the current branch head is reserved for an open PR.
+
+A second writer may include the published source after the adapter compares
+its earlier immutable sync head. GitHub may then answer the source merge with
+HTTP 204 and no new commit SHA. On that exact response only, the adapter MUST
+read the current sync ref, compare source ancestry against the resulting
+immutable commit, reread the ref and return the commit only if the ref is
+stable and ancestry is proven. Missing ancestry or a moving ref produces a
+specific retryable conflict. A response without a commit SHA on any other
+status remains a contract failure. No response body may enter public output.
+
+The incremental budget is six controls: discovered merged sync success,
+missing-head containment and unavailable branch read, plus HTTP 204 with
+stable ancestry, without ancestry and with ref drift. Retain the existing direct/sync event,
+resume, publication-once and provider-failure controls. Missing containment
+of a discovered merged sync head is nonretryable; a failed provider read is
+retryable. Neither authorizes cleanup or re-publication. Update the recovery
+guide and traceability ledger; require the full hook, SDD/docs validation,
+exact-head CI, Codecov and Bugbot Review before release. Earlier failed
+candidate Reviews remain negative evidence.

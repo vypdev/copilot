@@ -7,7 +7,21 @@ description: Enable the Copilot action for pull_request events and what runs whe
 
 To run Copilot on **pull request** events, add a workflow that uses the `pull_request` trigger and passes the required inputs (at least `token`). This page describes the **events** to use and a **minimal workflow** example.
 
-Guarded native approval is deliberately separate from this analysis workflow. Setup renders `copilot_pull_request_approval.yml` with exact selected `workflow_run: completed` producer names and an authorized manual recheck; it must be installed on the default branch. The observer does not check out PR code and uses the runtime `PAT` only for a verified exact-head `APPROVE`. See [guarded approval](/pull-requests/guarded-approval) for setup prerequisites and recovery.
+Guarded native approval is deliberately separate from this analysis workflow. Setup renders `copilot_pull_request_approval.yml` with exact selected `workflow_run: completed` producer names and an authorized manual recheck; it must be installed on the default branch. The observer does not check out PR code and uses the runtime `PAT` for provider evidence and a verified exact-head `APPROVE`. See [guarded approval](/pull-requests/guarded-approval) for setup prerequisites and recovery.
+
+The generated `Copilot - Issue Comment` caller also has a dependent Approval refresh job for an accepted `/copilot recheck` on a same-repository PR. It waits for the comment runtime and terminal Review acknowledgment, validates the exact successful current-head Review Check from that run, and dispatches the installed observer with only the PR number. A fork PR does not enter this refresh route. That job runs no PR code and its `GITHUB_TOKEN` has read-only permissions; the configured PAT dispatches the observer. The observer still checks all policy and provider facts independently. The refresh is skipped in enforced mode, whose Approval route is limited to the protected signed producer. An installation missing the observer workflow or PAT dispatch access cannot complete this refresh and needs setup repair.
+
+Setup admits this reviewed helper whether or not a runner selection was supplied, while preserving the previous comment caller's runner and rejecting modified installed helpers or other new jobs. The workflow's `/copilot` prefilter covers valid recheck commands with extra whitespace; the helper checks the exact command and Review source before using PAT to dispatch.
+
+Setup can add this reviewed helper to an older single-job comment caller while retaining the caller's selected runner. A customized existing helper or an unrelated added job requires separate workflow review before setup changes it. The helper is classified as an observer job, so the agent runner choice does not silently move it. The source repository keeps its own reviewed workflow and self-hosted helper runner; the distributed template defaults to `ubuntu-latest` for the helper.
+
+If the approval policy enables `requireLinkedIssue`, the PR description needs
+an explicit standalone closing reference to the managed branch's distinct
+issue, such as `Closes #45`. A plain `#45` mention does not satisfy this gate.
+The observer reports `linked-issue` with that repair; it separately reports
+`target-role` or `branch-kind` when the destination or managed branch type is
+outside the configured policy. These are neutral recommendations, and none
+posts a native approval.
 
 The setup package includes `copilot_bugbot_verification_producer.yml` and its approval observer together when PR support is selected, including when the setup approval policy is `off`. The producer stays skipped while `BUGBOT_VERIFICATION_MODE=disabled`; an `off` approval policy cannot approve a PR. A later enforced project pilot requires the reviewed release and default-branch installation, the restricted `bugbot-verification` Environment, signed rollout policy, public verification key, and prospective approval for that exact A/B pair. The enforced observer wakes only for that producer's completed default-branch workflow; installing the files alone does not qualify the models or enable automatic approval.
 
@@ -20,7 +34,7 @@ Use separate workflows for code/lifecycle analysis and review-state observation:
 ```yaml
 on:
   pull_request:
-    types: [opened, reopened, closed, synchronize, ready_for_review]
+    types: [opened, reopened, closed, synchronize]
 ```
 
 ```yaml
@@ -39,6 +53,9 @@ on:
 
 Do not subscribe the supplied PR workflow to `pull_request: edited`. Copilot
 updates the PR body itself, so that metadata event would create redundant runs.
+Do not subscribe it to `ready_for_review`: GitHub does not start a required
+workflow attempt for that activity. After marking a draft ready, synchronize
+its branch or close and reopen it to establish a fresh required review.
 Human title/body edits do not trigger Copilot. Issue-derived title normalization
 still runs on open/reopen when a distinct issue exists; an unlinked PR keeps its
 title. Existing conventional PR headers take precedence over the issue's display
@@ -88,7 +105,7 @@ run-name: Copilot PR · ${{ github.event_name }}:${{ github.event.action }}
 
 on:
   pull_request:
-    types: [opened, reopened, closed, synchronize, ready_for_review]
+    types: [opened, reopened, closed, synchronize]
 
 jobs:
   copilot-pull-requests:
@@ -96,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     concurrency:
       group: copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis
-      cancel-in-progress: true
+      queue: max
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
@@ -137,7 +154,7 @@ The runtime verifies these native groups before setup by reading the executing
 workflow at GitHub's `GITHUB_WORKFLOW_SHA` and selecting `GITHUB_JOB`. Existing
 repository contents-read access is required. Verified PR lanes do not poll
 queued runs for other PRs, which prevents a later job from holding a shared
-runner while its predecessor needs that same pool. Same-PR/lane replacement
+runner while its predecessor needs that same pool. Same-PR/lane serialization
 and all application freshness, findings and permission checks remain in force.
 There is no queue-bypass setting. Missing metadata or custom concurrency uses
 the conservative workflow queue; a workflow-read failure stops before setup.
@@ -149,11 +166,12 @@ for upgrading and rerunning affected older jobs.
 - The conditional fetch downloads only the two commit objects needed by the incremental reviewer. Keep it when `synchronize` is enabled; a full-history checkout is not required.
 - Different PR numbers use independent groups even when they share a head branch
   and target different bases. Repeated events retain the same PR/lane identity.
-- Keep both PR-specific concurrency groups and cancellation policies exactly as
-  shown. A newer code/lifecycle event cancels only obsolete analysis; a newer
-  review event cancels only obsolete review-state observation. The Commit
-  workflow uses its own `copilot-push-…` group, so a paired `push` event cannot
-  cancel either workflow (or be canceled by them).
+- Keep both PR-specific concurrency groups with `queue: max` and no
+  `cancel-in-progress` override (GitHub's default is `false`). A newer event
+  waits behind the active run in its own lane; current-head checks prevent an
+  obsolete analysis or review-state observation from qualifying. The Commit
+  workflow uses its own `copilot-push-…` group, so a paired `push` event does not
+  cancel either workflow (or get canceled by them).
 - Keep the event/action run names and fixed job names. They make
   the Actions and Checks views understandable without opening logs. Only a
   result with exactly one validated, current-schema Bugbot telemetry snapshot
@@ -171,7 +189,12 @@ for upgrading and rerunning affected older jobs.
 
 1. **Admission on every trigger** (with valid `token`): The action first compares the **event actor** with the **token owner**. If they are the same, the normal pipeline completes successfully before queueing or loading PR context (see [Troubleshooting](/security-operations/operations/troubleshooting)); use a **bot account** for the PAT if you want full behavior when you open your own PRs. Valid explicit single actions still run.
 
-   Set the optional Repository Variable `COPILOT_BOT_LOGIN` to the PAT bot's login to skip bot-authored event jobs before a runner starts. The expression is generic and optional; the authenticated in-Action admission remains the fallback. This workflow is event-driven and does not require or install a `workflow_run` trigger. Consumers may add private, explicitly scoped workflow chaining in their own repositories.
+   Set the Repository Variable `COPILOT_BOT_LOGIN` to the PAT bot's login. Other event workflows use it to skip bot-authored jobs before a runner starts; the required PR workflow passes it to the analysis step so bot-triggered same-repository changes remain review-only even if the configured login and PAT owner temporarily differ. In guarded mode the same-repository PR Action stops before analysis when the effective login differs from the authenticated runtime PAT user; setup and doctor report a valid login as a warning until a protected live run confirms that match. Correct any mismatch before relying on guarded approval. Guarded approval also uses this identity to verify that an excluded fork has no active bot approval before its human-decision gate can pass. If the Variable is absent or invalid, that fork gate fails with a named blocker. The workflow is event-driven and does not require or install a `workflow_run` trigger. Consumers may add private, explicitly scoped workflow chaining in their own repositories.
+
+   Guarded approval additionally requires `COPILOT_TRUSTED_HUMAN_IDS`, a repository or organization Variable containing a comma-separated roster of verified human GitHub numeric account IDs. The repository value takes precedence; the protected terminal gate receives the effective value. It allows rostered human authors to use the autoapproval path and requires a rostered current-head human reviewer for other authors and forks. Missing, malformed or unreadable values block the gate with `human-roster-unverified`; setup and doctor name `approval.human-ids`. Do not list PAT-backed automation accounts, even if GitHub reports their type as `User`. For guarded revocation, commit the matching `.copilot/guarded-human-roster.json` snapshot to each protected target branch under strict up-to-date status checks, update the Variable, then synchronize open PRs and run a new protected attempt. A Variable edit alone does not revoke old checks or native approvals. Setup and Doctor classify a roster 404 as missing only when the same setup token can read root Contents on that branch. If Contents or the branch cannot be verified, they report unavailable and direct you to check access before editing the snapshot.
+
+   Before treating guarded mode as ready, verify on **each target branch** that effective rules require stale-review dismissal and the organization PR workflow pinned to the trusted `vypdev/copilot` `master` source. The terminal gate rechecks both for trusted-human, bot and fork PRs and authenticates the executed workflow file. A green CI Check or a workflow with the right filename is insufficient. If it reports `human-approval-rule-*` or `trusted-workflow-*`, repair the named protected rule or read access, then run a fresh current-head attempt. Do not infer readiness from the `PR_APPROVAL_POLICY` Variable alone.
+
 
 2. **Optional PR–issue linking:** The action infers a distinct **issue number** from the PR branch name (e.g. `feature/123-add-login` → issue `123`) and links the PR to that issue. Without a distinct match, PR-native enrichment continues and Copilot never treats the PR as its own issue. Routine linkage uses GitHub's native linked-PR UI and does not post a recap comment.
 

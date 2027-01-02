@@ -75,8 +75,11 @@ export interface ApprovalEvidence {
     readonly filesComplete: boolean;
     readonly rulesReadable: boolean;
     readonly dismissesStaleReviews: boolean;
+    readonly humanReviewRequired: boolean;
     readonly requiredChecks: readonly string[];
     readonly reviewCheckPinnedToActions: boolean;
+    readonly guardedWorkflowRequired?: boolean;
+    readonly guardedWorkflowPinnedToTrustedSource?: boolean;
     readonly checks: readonly ApprovalCheckFact[];
     readonly reviewCheck?: ApprovalReviewCheckFact;
     readonly bugbot?: ApprovalBugbotFact;
@@ -104,10 +107,14 @@ export function decidePullRequestApproval(
     if (!evidence.open || evidence.draft || !evidence.sameRepository || !evidence.filesComplete) {
         return stop('recommend', 'unsupported-pr', 'Only open, non-draft, complete same-repository pull requests are eligible.');
     }
-    if (!evidence.targetRole || !policy.targetRoles.includes(evidence.targetRole)
-        || !evidence.branchKind || !policy.branchKinds.includes(evidence.branchKind)
-        || (policy.requireLinkedIssue && !evidence.linkedIssue)) {
-        return stop('recommend', 'scope', 'This pull request is outside the configured approval scope.');
+    if (!evidence.targetRole || !policy.targetRoles.includes(evidence.targetRole)) {
+        return stop('recommend', 'target-role', 'The pull request target role is outside the configured approval scope.');
+    }
+    if (!evidence.branchKind || !policy.branchKinds.includes(evidence.branchKind)) {
+        return stop('recommend', 'branch-kind', 'The managed branch kind is outside the configured approval scope.');
+    }
+    if (policy.requireLinkedIssue && !evidence.linkedIssue) {
+        return stop('recommend', 'linked-issue', 'The pull request needs an explicit closing reference to its managed branch issue.');
     }
     if (evidence.authorIsBot || evidence.authorId === evidence.botUserId || evidence.botUserId <= 0) {
         return stop('recommend', 'bot-author', 'A human must review pull requests opened by the approval bot or another bot.');
@@ -133,13 +140,9 @@ export function decidePullRequestApproval(
     if (evidence.requiredChecks.includes('Copilot / Approval')) {
         return stop('blocked', 'approval-check-cycle', 'Copilot / Approval cannot be its own required prerequisite.');
     }
-    if (policy.mode === 'guarded' && !evidence.requiredChecks.includes('Copilot / Review')) {
-        return stop('blocked', 'review-check-not-required',
-            'Require Copilot / Review in the target branch rules before native bot approval can count.');
-    }
-    if (policy.mode === 'guarded' && !evidence.reviewCheckPinnedToActions) {
-        return stop('blocked', 'review-check-source-not-required',
-            'Pin the required Copilot / Review status to the GitHub Actions App before native bot approval.');
+    if (policy.mode === 'guarded' && evidence.requiredChecks.includes('Copilot / Review')) {
+        return stop('blocked', 'review-check-conflicts-with-gate',
+            'The separate required Copilot / Review status can block fork PRs even when the trusted workflow gate passes. Require the trusted gate and remove that separate required status before guarded approval.');
     }
     if (evidence.bugbotSeverity !== 'info' || evidence.bugbotDryRun) {
         return stop('blocked', 'bugbot-configuration', 'Bugbot must run with info severity and dry-run disabled.');
@@ -148,6 +151,15 @@ export function decidePullRequestApproval(
     if (ciDecision) return ciDecision;
     const bugbotDecision = decideApprovalBugbot(policy, evidence);
     if (bugbotDecision) return bugbotDecision;
+    if (policy.mode === 'guarded' && (!evidence.guardedWorkflowRequired
+        || !evidence.guardedWorkflowPinnedToTrustedSource)) {
+        return stop('blocked', 'guarded-workflow-not-required',
+            'Require the trusted, pinned Copilot guarded Review workflow on this target before native bot approval.');
+    }
+    if (policy.mode === 'guarded' && !evidence.humanReviewRequired) {
+        return stop('blocked', 'human-approval-rule-missing',
+            'Require a current approving-review rule with stale-review dismissal before native bot approval.');
+    }
     const coverageDecision = decideApprovalCoverage(policy, evidence);
     if (coverageDecision) return coverageDecision;
     const reviewDecision = decideApprovalReviews(policy, evidence);

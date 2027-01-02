@@ -110,6 +110,8 @@ describe('job roles and explicit replacement', () => {
   ])('routes an agent job %s/%s', (file, job) => expect(setupRunnerRole(file, job)).toBe('agent'));
   test.each([
     ['copilot_pull_request_approval.yml', 'observe-approval', 'observer'],
+    ['copilot_issue_comment.yml', 'refresh-approval-after-recheck', 'observer'],
+    ['copilot_pull_request_comment.yml', 'refresh-approval-after-recheck', 'observer'],
     ['copilot_pull_request_approval.yml', 'observe-approval-enforced', 'observer'],
     ['copilot_pull_request_merge_queue.yml', 'copilot-pull-request-required-check', 'isolated'],
     ['release_workflow.yml', 'publish', 'publication'], ['hotfix_workflow.yml', 'publish-npm', 'publication'],

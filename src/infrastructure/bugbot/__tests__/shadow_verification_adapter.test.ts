@@ -376,10 +376,17 @@ describe('pinned Bugbot verifier adapter', () => {
     (process.platform === 'win32' ? it.skip : it)('returns a pinned verdict after scratch Git initialization takes over four seconds', async () => {
         const nativeSpawnSync = jest.requireActual<typeof import('node:child_process')>('node:child_process').spawnSync;
         let delayed = false;
+        let scratchInitOutcome = 'not-observed';
         jest.mocked(spawnSync).mockImplementation((command, args, options) => {
             if (command === 'git' && !delayed && args?.includes('init') && args.includes('--bare')) {
                 delayed = true;
-                return nativeSpawnSync('sh', ['-c', 'sleep 5; exec git "$@"', 'sh', ...args], options);
+                const init = nativeSpawnSync('sh', ['-c', 'sleep 5; exec git "$@"', 'sh', ...args], options);
+                const errorCode = init.error && 'code' in init.error ? init.error.code : undefined;
+                // Keep only a bounded process category; never print Git output or source data on failure.
+                scratchInitOutcome = errorCode === 'ETIMEDOUT' ? 'timeout'
+                    : init.error ? 'spawn-error' : init.signal ? 'signal'
+                    : init.status === 0 ? 'success' : 'nonzero-exit';
+                return init;
             }
             return nativeSpawnSync(command, args, options);
         });
@@ -394,7 +401,12 @@ describe('pinned Bugbot verifier adapter', () => {
         });
         try {
             const adapter = createInstalledBugbotShadowVerifier(candidate.repository, repo, transport);
-            await expect(adapter.verify({ candidate, configuration })).resolves.toMatchObject({ status: 'verdict', verdict: 'refuted',
+            const result = await adapter.verify({ candidate, configuration });
+            expect({ status: result.status,
+                technicalReason: result.status === 'technical-failure' ? result.reason : null,
+                scratchInitOutcome, transportInvoked: transport.mock.calls.length > 0,
+            }).toEqual({ status: 'verdict', technicalReason: null, scratchInitOutcome: 'success', transportInvoked: true });
+            expect(result).toMatchObject({ status: 'verdict', verdict: 'refuted',
                 citations: [{ sha: candidate.headSha, path: 'setting.ts' }] });
             expect(delayed).toBe(true);
             expect(transport).toHaveBeenCalledTimes(1);

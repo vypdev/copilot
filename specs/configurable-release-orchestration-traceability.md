@@ -182,3 +182,62 @@ or verification exception is introduced to make platform CI green.
 These are deterministic regression and source/API-schema evidence, not a claim
 of a live consumer release, package upload, tag, automatic promotion or visual
 GitHub acceptance. Preserve the existing live-evidence gates above.
+
+## Published sync conflict and merged-head recovery (#1279)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Classify sync merge conflict and provider unavailability without response text | Git deployment adapter | HTTP 409/503 adapter tests | Deployment recovery guide |
+| Keep publication receipt and specific retryable blocked cause | reconciliation handler and durable state boundary | application conflict/replay test | Deployment recovery guide |
+| Accept a merged sync PR with a descendant final head only after identity and ancestry proof | reconciliation handler and Git reachability port | merged-descendant and three negative ancestry cases; existing identity/reachability tests | Deployment recovery guide |
+| Apply final-head proof when a merged direct PR is first discovered during planning | reconciliation handler | discovered-descendant positive and missing-source negative; retained open-head, event and resume controls | Deployment recovery guide |
+| Keep a provider read failure during ancestry verification retryable and private-safe | reconciliation handler and durable state boundary | unavailable-provider ancestry application case | Deployment recovery guide |
+| Apply the same reviewed-head proof on merged PR events before cleanup | reconciliation handler and event continuation | two event-path cases in `deployment_orchestration_use_case.test.ts` | Deployment recovery guide |
+| Keep final target ancestry read failures retryable on event and resume paths | reconciliation handler and target reachability port | four action/source combinations in `deployment_orchestration_use_case.test.ts` | Deployment recovery guide |
+| Resume the already published 3.19.0 operation without publication jobs | existing `resume` workflow and issue mutex | reviewed-ref live recovery, unchanged tag/package/Release, completed durable issue | Deployment recovery guide |
+
+The owning SDD requires **18 distinct controls**: twelve adapter and
+application cases for conflict, descendant ancestry, cleanup and replay; two
+merged-PR event cases; and four target-read cases. The earlier nine-case note
+omitted the event and target-read matrix and understated the required budget.
+These deterministic controls supplement existing identity and receipt guards.
+The original sync failure remains unattributed to an exact provider HTTP status;
+the failed workflow and later skipped close event remain separate evidence.
+
+## Issue-side hotfix dispatch contract (#1327)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Release and hotfix IDs are decimal strings at `workflow_dispatch` | `branch_workflow_ports.ts`, `deploy_added_workflow.ts`, `workflow_dispatch_repository.ts` | release/hotfix use-case cases, provider request case, TypeScript typecheck | Hotfix guide |
+| Failure categories distinguish denied, absent-or-hidden, contract-invalid, limited, transient and unclassified requests | `workflow_dispatch_failure.ts` and existing semantic error model | HTTP/transport table cases and issue-result case | Error reference |
+| A lost response cannot be mistaken for no run or complete publication | issue-side result wording and retained-state recovery | ambiguous failure case; workflow run inspection before an authorized retry | Hotfix guide |
+| Provider bodies and credentials remain private | private cause in `ApplicationError`, safe status-only result | nested body/header sanitization case, public JSON assertion | Error reference |
+| A 404 may indicate a missing workflow or restricted credential visibility | `provider.not-found` recovery content names both possibilities | HTTP 404 recovery case | Error reference |
+| Dispatch and project board effects retain their true order and separate outcomes | request workflow before moving the issue on the project board; separate board failure result | ordered execution, dispatch rejection and board failure cases | Hotfix guide |
+
+The two #1325 issue Action attempts remain failed historical evidence. The
+number-valued hotfix input is a static defect; without the missing HTTP status,
+it is not established as the sole cause of those attempts. A later successful
+manual or corrected dispatch is new evidence, not a rewrite of their results.
+
+## Merged direct reconciliation head proof (#1364)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Prove the final reviewed direct PR head contains the stored release source and is included in its merge commit before completing a target | `ReconciliationHandler` and the existing Git reachability port | two missing-proof cases, one passing descendant case and one durable-resume case | Deployment orchestration recovery guide |
+| Preserve publication and a specific retryable provider failure when ancestry cannot be read | existing blocked-state and private-cause boundary | direct ancestry provider-error case and existing sync controls | Deployment orchestration recovery guide |
+
+These deterministic checks close the direct-mode gap without reclassifying the
+failed 3.20.0 promotion Review. No live release or merge is claimed by them.
+
+## Discovered merged sync proof and no-content merge recovery (#1420)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Record a discovered merged sync PR only after its reviewed head is contained in the named sync branch | Reconciliation handler and Git reachability port | discovered-merge success, missing-containment and unavailable-branch application cases | Deployment orchestration recovery guide |
+| Resolve a no-content sync merge only after exact-head source ancestry and stable ref readback | Git deployment adapter | HTTP 204 stable-ancestry case | Deployment orchestration recovery guide |
+| Preserve retryable failure when no-content ancestry is missing or the ref moves | Git deployment adapter and existing semantic error boundary | HTTP 204 missing-ancestry and ref-drift cases | Deployment orchestration recovery guide |
+
+These six deterministic controls supplement the existing merged-head,
+publication-once and provider-failure matrix. They do not turn the ninth
+candidate's failed Review into a passing result.

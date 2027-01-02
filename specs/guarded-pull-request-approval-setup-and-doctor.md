@@ -33,7 +33,7 @@ Simply adding an `auto-approve=true` input would make a security-sensitive actio
 
 1. The [setup/doctor SDD](./setup-configuration-credentials-and-doctor.md) defines a typed setup configuration, immutable forward-only questionnaire, validation, plan, separate setup/workflow PAT collection, backups for changed managed files, and `pass`/`warn`/`fail`/`skipped` doctor checks. Doctor does not change repository configuration.
 2. [Setup types](../src/domain/setup.ts), [defaults](../src/application/policies/setup_configuration_defaults.ts), [questionnaire](../src/application/policies/setup_questionnaire_policy.ts), [validation](../src/application/policies/setup_configuration_validation.ts), and [plan](../src/application/policies/setup_configuration_plan.ts) own the current fields/Variables/action inputs. The [workflow catalog](../src/domain/setup_workflow_catalog.ts) selects supplied files; the [workspace adapter](../src/infrastructure/setup_workspace_adapter.ts) and manifest own controlled installation.
-3. The supplied [PR analysis](../setup/workflows/copilot_pull_request.yml) and [review-state workflow](../setup/workflows/copilot_pull_request_review_state.yml) are separate and both skip bot-authored events. Neither waits for a selected consumer CI workflow to finish.
+3. The supplied [PR analysis](../setup/workflows/copilot_pull_request.yml) and [review-state workflow](../setup/workflows/copilot_pull_request_review_state.yml) are separate. The source PR workflow analyzes bot-authored same-repository code changes; review/metadata events retain bot loop guards. Neither waits for a selected consumer CI workflow to finish.
 4. [Authentication docs](../docs/authentication.mdx) require a runtime `PAT` Secret with Pull requests write; the setup PAT is distinct. Existing health diagnostics can validate secrets through a workflow without disclosing secret values.
 5. `copilot setup` currently recommends Bugbot severity `low`, dry-run false, telemetry true ([defaults](../src/application/policies/setup_configuration_defaults.ts)); a strict no-suppressed-finding approval gate requires the new setup plan to surface and resolve that mismatch deliberately.
 
@@ -142,8 +142,9 @@ confirmed a 403 and no selectable Checks permission in GitHub's fine-grained
 PAT form, consistent with its [documented limitations](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations).
 The intent link and final permission audit MUST permit the manual exact-producer
 path with Actions read, preserving unverified discovery/readiness diagnostics.
-Guarded setup MUST still require Checks read; the runtime bot's evidence grants
-in both active modes remain unchanged. No new setting or stored schema is added.
+Guarded setup MUST still require the **setup PAT** to have Checks read for
+CI-producer discovery. The **workflow PAT** omits Checks in both active modes;
+the runtime job-local `GITHUB_TOKEN` reads Check Runs. No new setting or stored schema is added.
 The pure permission policy owns this distinction; the final audit continues to
 block missing required grants and never accepts a manual permission bypass.
 
@@ -158,16 +159,38 @@ configuration without claiming discovery or native approval readiness; guarded
 setup remains blocked when its Checks capability is unavailable. Runtime
 evidence, branch rules, attestations and approval authorization are unchanged.
 
-The setup plan MUST display, in order: configured mode; PR scope and fixed exclusions; selected test/coverage producer names and source IDs; Bugbot review floor and path exclusions; effective branch-rule/stale-dismissal readiness for each selected target; workflow files and event names; runtime PAT identity/permission status; Secret/Variable names only; and a one-line outcome (`can approve after installation`, `installed but recommendation only`, or `setup blocked`). In `guarded`, setup MUST block if `Copilot / Review` is absent from effective required checks or is not pinned to the GitHub Actions App, and name that missing gate in its action. `--dry-run` performs no writes and needs no token for local-only preview, marking remote facts `unverified` rather than passing them. `--non-interactive --yes` approves only the complete plan and cannot choose an ambiguous producer or credential.
+The setup plan MUST display, in order: configured mode; PR scope and fixed exclusions; selected test/coverage producer names and source IDs; Bugbot review floor and path exclusions; effective branch-rule/stale-dismissal readiness for each selected target; workflow files and event names; runtime PAT identity/permission status; Secret/Variable names only; and a one-line outcome (`can approve after installation`, `installed but recommendation only`, or `setup blocked`). In `guarded`, setup MUST block if the pinned organization PR workflow with `Copilot / Guarded Merge Gate` is absent or untrusted, or if a separate `Copilot / Review` status is still required; it names the rule to repair. `--dry-run` performs no writes and needs no token for local-only preview, marking remote facts `unverified` rather than passing them. `--non-interactive --yes` approves only the complete plan and cannot choose an ambiguous producer or credential.
 
-Both `recommend` and `guarded` MUST include runtime Actions, Contents,
-Administration, Checks and repository Variables read, plus Pull requests write
-for the assessment card. Organization Variables read is required only when the
-effective approval policy is organization-scoped, including a selected override
-or preserved inherited Variable. An approval-only installation MUST NOT request
+Both `recommend` and `guarded` MUST include workflow PAT runtime Actions,
+Contents, Administration and repository Variables read, plus Pull requests
+write for the assessment card. The observer's job-local `GITHUB_TOKEN` reads
+Check Runs; the workflow PAT does not need Checks access. In an organization
+repository, both repository and organization Variables read are required when
+approval assessment or either PR comment Review route is enabled. Runtime
+checks the repository Variable first and may need the organization fallback
+after a repository 404, regardless of the setup storage choice. An approval-only
+installation MUST NOT request
 Actions, Contents or Issues write. `off` contributes no approval permissions.
 These grants enable the observer's reads and card; only the runtime policy can
 authorize a native approval, and `recommend` never does so.
+When issue-comment automation handles PR conversations or PR review-comment
+automation handles inline comments, every PR Review command first reads the live
+approval policy and effective target rules. The branch-rules read uses the
+existing repository Metadata grant; the workflow PAT therefore needs
+repository Variables read and, for a possible guarded
+rerun, Actions write even if setup currently selects `off` or `recommend`.
+The approval observer also reads classic branch protection through the
+workflow PAT when the live policy permits guarded approval; therefore each
+comment route requires repository Administration read for that policy switch.
+In an organization repository, organization Variables read is required for
+either comment route even if the current policy is repository-scoped or off.
+With both comment routes disabled, recommendation mode
+retains Actions read and `off` adds no approval grants. Setup audits these
+conditional grants before installation; a denied rerun names Actions write.
+Administration read remains conditional on release/hotfix orchestration,
+approval assessment, or a comment route that can activate guarded approval.
+The release 3.20.1 increment verifies both comment routes with setup mode
+`off` and the no-route baseline (three permission controls).
 
 ### 6.2 Doctor sequence
 
@@ -178,7 +201,11 @@ authorize a native approval, and `recommend` never does so.
 | `approval.policy` | versioned effective Variable, mode and bounds | valid and installed | `off` intentional; remote read unavailable | invalid/unknown/drifted policy |
 | `approval.workflow` | managed file on default branch and enabled `workflow_run` producers | exact rendered contract | not yet merged; API unavailable | drift/unsafe trigger/PR checkout |
 | `approval.bot` | runtime Secret health, user ID, PR write | reserved for independently verifiable permission evidence | Secret healthy but future write permission unprovable read-only | Secret missing or identity invalid |
-| `approval.rules` | effective selected target rules, stale dismissal, no self-required approval Check, and required `Copilot / Review` pinned to GitHub Actions for `guarded` | readable safe rules; Review requirement/pin verified in `guarded` | `skipped` when rule access or target facts are unavailable; no native approval | configured guarded but Review is absent or unpinned, stale dismissal is missing, or `Copilot / Approval` is required |
+| `approval.bot-login` | guarded `COPILOT_BOT_LOGIN` Variable readiness | none; read-only evidence cannot prove future approval | `warn` when configured; `skipped` when remote state is unavailable or policy is off | missing or invalid login in guarded mode |
+| `approval.human-ids` | guarded effective `COPILOT_TRUSTED_HUMAN_IDS` Variable | none; operator attestation is still required | `warn` when configured; `skipped` when Variable read access is unavailable or policy is off | missing or invalid human IDs in guarded mode |
+| `approval.rules` | effective selected target rules, stale dismissal, no self-required approval Check, strict up-to-date required statuses, pinned organization PR workflow for `guarded`, and no separate required `Copilot / Review` status | readable safe rules on every target; trusted workflow and strict rule verified in `guarded` | `skipped` when facts are incomplete and no inspected rule is known unsafe; no native approval | any inspected target has an unsafe rule, even when another target is unavailable: workflow absent/untrusted, loose status checks, conflicting Review status, stale dismissal missing, or `Copilot / Approval` required |
+| `approval.roster-snapshot` | guarded version-1 `.copilot/guarded-human-roster.json` on each protected target branch against the effective Variable | readable and matching on every target | `skipped` when evidence is incomplete and no inspected snapshot is known broken, or policy is off | snapshot missing, malformed, or mismatched on any inspected target, even when another target is unavailable |
+| `approval.stale-approval-rule` | guarded stale-review dismissal rule for each selected target | all selected rules readable and present | `skipped` when evidence is incomplete and no inspected target is known to lack the rule, or policy is off | any inspected guarded target lacks the rule, even when another target is unavailable |
 | `approval.producers` | exact test/coverage names, App IDs, workflow paths, event wiring | unambiguous | not yet observed/unavailable | nonexistent/duplicate/mismatched producer |
 | `approval.bugbot` | review enabled, telemetry complete-capable, `info` floor, dry-run off, ignored-path policy | compatible | PR workflow not installed yet | known incompatible config |
 | `approval.overall` | conjunction of prerequisites | guarded viable only with verified evidence | recommendation only / disabled, including unprovable PAT write | unsafe invalid contract |
@@ -334,8 +361,8 @@ The planned workflow and Variable remain unapplied. Inspect: Settings → Rules.
 ```
 
 ```text
-Blocked — Guarded approval cannot issue a native review for master: Copilot / Review is not required by that branch.
-Add Copilot / Review to its required checks with the GitHub Actions App as source, then rerun copilot doctor and the observer; or use recommend.
+Blocked — Guarded approval cannot issue a native review for master: the trusted PR workflow is not required by that branch.
+Require the pinned organization PR workflow with Copilot / Guarded Merge Gate, then rerun copilot doctor and the observer; or use recommend.
 Any earlier native approval remains visible for an authorized maintainer to assess.
 ```
 
@@ -354,6 +381,10 @@ No current PR was approved during setup. Review: installed workflow and approval
 For doctor, show `pass`, `warn`, `fail`, and `skipped` text alongside semantic meaning; do not rely on color/emoji. At narrow widths, render vertically, not a wide table. Use descriptive GitHub links and one primary action. Localize human prose but not stable check IDs, config keys, workflow filenames, SHA, or source IDs. Sanitize remote rule/workflow/error text, paths, Markdown, mentions, and URLs. Secret values never appear, including in dry-run or failure output.
 
 ### 9.2 PR and notification relation
+
+For #1140, guarded readiness additionally requires an effective organization rule that requires the supplied PR workflow at a pinned reviewed `master` ancestor. For every mergeable open-PR event, the pinned workflow must contain its terminal merge gate. Its checkout source is its own workflow commit or the exact gate commit fixed in the distributed template; a moving release tag cannot qualify. The ruleset runs `opened`, `synchronize` and `reopened` events; a closed PR cannot merge and the gate job skips that lifecycle event. A lone App-pinned `Copilot / Review` status is insufficient because GitHub may accept neutral or skipped conclusions. Setup and doctor report a named failure when the rule, source commit, or terminal job cannot be verified. The distributed source pin is a release candidate while this PR is unmerged. Setup and doctor must fail closed until the exact pin is an ancestor of reviewed `master` and the released package contains it; local checks and a candidate PR Review do not establish rollout readiness. The rule and same-head rerun behavior remain subject to the live C14–C17 acceptance in the runtime SDD; a local pass does not imply guarded rollout readiness.
+
+For #1285, guarded readiness also fails while a separate `Copilot / Review` status remains required. An absent Review Check can block a legitimate fork or bot-authored human-review path, while a present neutral or skipped conclusion can satisfy that separate required status. The authenticated Review Check remains mandatory evidence for native approval, but only the pinned workflow gate is the merge authority. The installed PR workflow analyzes bot-authored same-repository events, using only supported `opened`, `reopened` and `synchronize` required-workflow events, and uses a read-only human-decision gate for authenticated forks without an active bot approval. A different valid workflow filename containing spaces does not make the pinned source ambiguous; a malformed path does. Setup and doctor must not claim rollout readiness from these local controls alone.
 
 The [runtime SDD](./guarded-pull-request-approval.md#9-uiux-and-content-contract) owns the one PR card/native review/Check content. Setup and doctor do not create PR comments or approvals. The plan names the `Copilot / Approval` Check as supplemental and warns not to make it a prerequisite of itself. At most one setup confirmation and one ordered doctor report appear per CLI invocation; there is no per-check comment spam.
 
@@ -388,7 +419,7 @@ Setup records a policy digest, selected resource names, producer identities, eff
 
 ## 14. Testing strategy and numeric budget
 
-The minimum **92 distinct setup/doctor cases** is derived from config safety, generated workflow privileges, secret identity, partial multi-resource installation, and diagnosis drift. Within that minimum, five recommendation-mode cases cover approval-only grants, repository evidence reads, selected organization capabilities, a per-variable scope override, and a preserved inherited policy. Five guarded setup cases distinguish unreadable rules, stale approvals, an approval-check cycle, a missing required Review Check, and an unpinned Review source. The runtime SDD requires **189 distinct base cases** in separate areas; with no shared case identities, the combined base implementation floor is **281** before separately stated incremental budgets.
+The minimum **94 distinct setup/doctor cases** is derived from config safety, generated workflow privileges, secret identity, partial multi-resource installation, and diagnosis drift. Within that minimum, five recommendation-mode cases cover approval-only grants, repository evidence reads, selected organization capabilities, a per-variable scope override, and a preserved inherited policy. Six guarded setup cases distinguish unreadable rules, stale approvals, an approval-check cycle, a separate required `Copilot / Review` status, an absent required guarded workflow, and an untrusted workflow source. A separate Review status conflicts with the protected gate; it is not a substitute for the required workflow. The runtime SDD now requires **197 distinct base cases** in separate areas; with no shared case identities, the combined base implementation floor is **291** before separately stated incremental budgets.
 
 Incremental budget for #536: **8 distinct regression cases**, comprising six
 pure-policy cases (`off`, `recommend`, `guarded` for intent URLs and final grants)
@@ -403,12 +434,12 @@ readiness. Existing coverage thresholds remain in force.
 | Area | Minimum cases | Required risk cases |
 |---|---:|---|
 | Domain/defaults/codec/validation | 25 | every field/bound, absent/unknown version, invalid combinations, precedence, explicit vs default severity; recommend-mode permissions and scope parity |
-| Questionnaire/plan/install/replay | 19 | interactive/non-interactive, ambiguous producer, cancel, backup, partial Variable/file, disable retirement; five unsafe branch-rule causes block guarded setup with specific actions |
+| Questionnaire/plan/install/replay | 20 | interactive/non-interactive, ambiguous producer, cancel, backup, partial Variable/file, disable retirement; six distinct unsafe branch-rule causes block guarded setup with specific actions |
 | Doctor/adapters | 16 | all seven checks, blockedBy, PAT/rule permission denial, identity, source mismatch, no mutation |
 | Workflow/render/schema/architecture | 14 | exact static workflow names, safe escaping, default-branch trigger, no PR checkout/agent/cache, package parity |
 | CLI UX/localization/sanitization | 8 | five states, narrow width, en/es/dynamic fallback, hostile diagnostics, secret masking |
-| Integration/security/migration | 10 | fresh vs upgrade, same bot author, producer order, numeric reporter missing, rollback, live-shaped fixtures |
-| **Total** | **92** | no double counting |
+| Integration/security/migration | 11 | fresh vs upgrade, same bot author, producer order, numeric reporter missing, rollback, live-shaped fixtures |
+| **Total** | **94** | no double counting |
 
 Keep global 90% lines/statements, 88% functions, and 82% branches. New config codec, validation, workflow renderer, and doctor result policies MUST achieve 100% statements/branches/functions/lines; changed setup/doctor application modules MUST meet 95% lines/statements and 90% branches/functions. Use temporary workspaces, fake terminal/GitHub/health ports, deterministic IDs/clocks, no real waits or live services. YAML and manifest tests parse structure and compare exact expected outputs. Golden plan/report fixtures require semantic assertions, not snapshots alone. Manual evidence covers interactive confirmation/cancel, 80-column terminal, masked Secret prompt, real branch-rule permissions, fresh default-branch installation, and controlled `workflow_run` producer-order inversions.
 
@@ -442,7 +473,7 @@ Documentation must explain that `CI Check` and source App ID in examples are rep
 14. Given English, Spanish, or invalid dynamic locale, doctor emits one complete catalog with stable IDs and no mixed-language fallback or color-only signal.
 15. Given selected CI and Bugbot producer completions in either order, the observer is awakened after each, queries all current evidence, and can approve only after the final required fact; `check_run` is not relied upon.
 16. Given the approval Check is configured as required, setup and doctor report the dependency cycle and runtime posts no approval.
-17. Given recommend mode with other runtime routes disabled, setup requests the observer's evidence reads and assessment-card PR write, without Actions/Contents/Issues write. Repository policy remains repository-scoped; selected overrides and preserved inherited policy add only organization Variables read. Off mode does not request approval grants. Recommendation mode never submits a native approval.
+17. Given recommend mode with other runtime routes disabled, setup requests the observer's evidence reads and assessment-card PR write, without Actions/Contents/Issues write. In an organization repository, both repository and organization Variables read remain necessary for runtime fallback even if setup stores the policy in the repository. Off mode without comment Review routes does not request approval grants. Recommendation mode never submits a native approval.
 18. Given a fine-grained operator PAT without Checks API access and an explicitly selected valid producer tuple, recommendation setup's intent link and final audit do not request Checks; the plan retains unverified producer/readiness facts and no native approval is authorized. Guarded setup with that same missing capability is blocked. The stored bot PAT still needs all runtime evidence permissions in both active modes. Authentication documentation explains the supported manual path and compatible-credential recovery.
 
 ## 17. Requirements traceability
@@ -473,7 +504,7 @@ Documentation must explain that `CI Check` and source App ID in examples are rep
 - [ ] Every `S1`–`S10` and normative requirement has observable acceptance and traceability.
 - [ ] New setup defaults to recommendation-only for fresh installations; guarded requires explicit attestation, existing missing-policy installations remain off, and invalid config fails closed.
 - [ ] Setup's workflow/Variable/Secret plan, confirmation, backup, retry, disable, and partial states are proven; doctor has no repository mutation port.
-- [ ] At least 92 distinct setup/doctor cases and stated coverage thresholds pass, in addition to the runtime SDD's separate 189 base cases.
+- [ ] At least 94 distinct setup/doctor cases and stated coverage thresholds pass, in addition to the runtime SDD's separate 197 base cases.
 - [ ] Workflow event, default-branch trust, no PR-head execution, PAT separation, strict producer identity, and effective stale-rule checks pass automated and controlled live evidence.
 - [ ] Pending, action-required, blocked, partial, and complete setup/doctor UX is localized, accessible, narrow-width readable, sanitized, and secret-free.
 - [ ] User/setup/operator/security/contributor documentation, navigation, examples, and migration/rollback instructions are implemented and validated.
@@ -486,3 +517,97 @@ Documentation must explain that `CI Check` and source App ID in examples are rep
 - Related repository specs: [runtime approval](./guarded-pull-request-approval.md), [setup/doctor baseline](./setup-configuration-credentials-and-doctor.md), [PR lifecycle](./pull-request-lifecycle-and-enrichment.md), [Bugbot reconciliation](./bugbot-review-state-reconciliation.md), [merge queue readiness](./merge-queue-readiness.md).
 - Decision: one mode field, one versioned non-secret Variable, one generated trusted observer, exact selected producer identities, and no default-on migration. Rejected: arbitrary YAML injection, a simple `auto-approve=true`, silent CI selection, treating advisory Codecov upload as a numeric gate, and automatic branch-rule changes by doctor.
 - Follow-up outside scope: automatic merge and generic external status webhooks. The documented manual recheck remains the recovery route for a producer without a supported completion bridge.
+
+### Guarded bot identity setup prerequisite — #1284 (2026-12-22)
+
+The required terminal gate needs `COPILOT_BOT_LOGIN` to identify the runtime PAT bot even for a human-authored PR. A repository Variable takes precedence over an organization Variable. Setup validates the effective login's bounded GitHub format using readable Variable inventories; an unreadable repository inventory cannot be replaced by an organization guess. Non-preview guarded setup stops before plan confirmation or writes when the value is absent, invalid or its Variable inventory is unreadable. Preview reports the missing prerequisite. Doctor adds `approval.bot-login` in guarded mode, reports `fail` for absent/invalid and `skipped` for unreadable, and names the exact Variable to repair in English or Spanish. A syntactically valid value reports `warn`, because setup cannot read the runtime PAT Secret or prove its account identity; it directs the operator to a protected live PR run before rollout. The existing `approval.bot` PAT check remains separate and cannot prove future write permission from a read-only query. On a same-repository PR path, the runtime compares the configured login with the authenticated workflow PAT user when guarded mode is effective; mismatch or unreadable policy stops before analysis. The terminal gate also resolves the configured bot ID and fails closed when that identity is unavailable. Recommend and off retain their existing defaults and allow a configured bot actor distinct from the PAT owner without PR lifecycle mutation.
+
+The source PR workflow also admits bot-triggered `opened`, `reopened` or `synchronize` events on human-authored same-repository PRs to the analysis-only route. It may publish the bounded Review evidence and status card; it must not enter issue, branch, title, description or approval mutation. Forks, malformed payloads and unrelated bot events remain excluded. The summary describes a bot-triggered review-only run without claiming that a human-authored PR can never receive a later native approval. The runtime SDD's C53–C56 add four distinct controls: event admission and isolation (2), Variable precedence and unreadability (1), and setup/doctor blockage with localized repair (1). Existing 92 setup/doctor controls and all protected live canaries remain mandatory. No new Secret, policy mode, model or runner is introduced. Acceptance requires focused tests, the complete hook, documentation and spec validators, final-SHA CI/coverage/Review, then live protected-workflow evidence before rollout.
+
+A later configured-bot `closed` PR event must stop before the normal lifecycle route even when the configured login differs from the PAT owner. For an unreadable effective bot-login Variable or human-review rule, doctor must describe unavailable evidence and direct the operator to restore read access before proposing any configuration or protection change. The same applies to unreadable branch-rule evidence. These are incremental guarded controls C68–C70 in the runtime SDD; the historical 92-case setup/doctor baseline remains unchanged.
+
+### Effective human review rule and workflow source — #1284 (2026-12-22)
+
+Guarded setup requires a readable effective ruleset pull-request rule that requires at least one approval and enables stale-review dismissal. Doctor reports a separate `approval.stale-approval-rule` blocker when the rule is missing or unreadable; this check confirms branch enforcement, not the identity of a reviewer; `off` does not require this rule. This is a prerequisite for the protected terminal gate on fork and bot-authored PRs, because dismissal of the only qualifying human approval must still block native merge after an earlier gate success. A classic-only rule is not positive evidence for the Metadata-read terminal gate. [GitHub requires Administration read for the classic branch-protection endpoint](https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection), which the protected gate job does not receive. Setup preview remains non-mutating and reports the blocker. The bot login uses the bounded GitHub format with no consecutive hyphens. The pinned source workflow must subscribe exactly to the supported pull-request activities and reject a `ready_for_review` activity even when the file otherwise has a valid gate. The runtime SDD adds C57–C59 for the human-rule, trigger-source and login-format boundaries. The previous `d28655fabe` failed Review and incomplete Codecov result remain negative evidence; full final-SHA verification and live canaries remain required before guarded rollout.
+
+The doctor check above reports only the existence of a branch rule with a positive approval count and stale-review dismissal. Its passing message explicitly says it does not prove a human approved a PR. For a human-authored PR, guarded autoapproval is intentional after the exact-head CI, coverage, Bugbot Review and protected gate succeed; the bot's own approval can satisfy that branch count. For a fork or bot-authored PR, the terminal gate separately verifies a current-head, eligible human approval and blocks on missing or unreadable evidence. These paths must not be collapsed into a universal human-review requirement, which would disable the advertised autoapproval mode. The check ID and English/Spanish doctor copy now say `stale-approval-rule` instead of `human-rule` to avoid an incorrect operator conclusion.
+
+### Trusted gate source correction — #1284 (2026-12-26)
+
+Review on `987deb5609c01d1c65cc46003e6093247c55f9bd` failed with four findings after exact-head CI and public Codecov diff coverage passed; the dependent guarded gate also failed. The distributed template still pinned `6185ba5ee3b7bc4169a31b463e1a0f9558aeec4f`, which predates the verified bot-identity gate fix. The replacement pin `987deb5609c01d1c65cc46003e6093247c55f9bd` contains that fix but is not yet a reviewed `master` ancestor. A failing-first setup-C93 regression showed that checking only the required workflow commit allowed a consumer template to select a gate commit outside reviewed `master`. Source provenance now checks both revisions. Setup and doctor must remain blocked until promotion to `master`; no current rollout qualification is claimed. The ruleset supports `opened`, `synchronize` and `reopened` PR activities, so the closed-event skip does not grant an open PR a passing gate. This is the documented GitHub ruleset behavior: https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#supported-ruleset-workflow-events. The source and template comments now describe that boundary. These findings and the failed gate remain negative evidence; a new exact-head Review and gate are required.
+
+Review on `73477b53b22c38c336534303c0d6c0d90d365bba` failed after CI and public diff coverage passed. Its setup finding exposed an obsolete five-case inventory: a separately required `Copilot / Review` status is a conflict, while absence of the pinned required workflow and an untrusted workflow source are distinct blockers. The six existing guarded setup controls are now named separately in the current 94-case floor, with the questionnaire/plan area increased by one. This does not rewrite the historical 92-case baseline or qualify a guarded rollout. The other finding and its C117 correction are recorded in the runtime SDD. A new exact-head Review and gate remain mandatory.
+
+### Human identity roster prerequisite — #1302 (2026-12-27)
+
+A guarded installation MUST read the effective GitHub Actions Variable `COPILOT_TRUSTED_HUMAN_IDS` before plan confirmation. A repository value overrides the organization value; unreadable repository inventory cannot be replaced with an organization guess. The value uses unique positive numeric GitHub account IDs, with a nonempty bound of 100 IDs and 4096 characters. Setup validates syntax, not whether an account is human; the operator attests that fact and excludes accounts used for automation. A non-preview plan stops with a specific named prerequisite when the value is absent, invalid or unreadable. Preview presents `approval.human-ids` as a blocker or warning with a concrete repair. Doctor includes the same stable check in English and Spanish: `fail` for missing/invalid, `skipped` for unreadable, `warn` for valid syntax with human operation still unverified. `off` and `recommend` do not require the list.
+
+Example operator flow: set the per-project repository Variable to the IDs of maintainers who may author autoapprovable PRs or review bot/fork PRs; run `copilot doctor`; inspect the named `approval.human-ids` result; run a protected same-repository and bot/fork canary; then monitor exact-head Review and Approval checks. The Job Summary says `human-roster-unverified` with the exact Variable name when runtime cannot trust the list. A roster change requires auditing old approvals and a fresh protected workflow attempt, because changing an Actions Variable cannot retract an earlier native GitHub review.
+
+This amendment adds **at least 9 distinct setup/doctor/workflow cases**: repository override, organization fallback, unreadable repository inventory, missing organization value, malformed list, non-preview rejection, preview diagnosis, doctor blocker, and preservation of the Variable in both managed workflow copies. Documentation work covers the approval and workflow setup pages. The product acceptance and rollout gates in the runtime SDD also apply.
+
+### Protected roster snapshot readiness — #1304 (2026-12-27)
+
+Guarded setup MUST inspect every selected target branch for a strict effective required-status rule and a readable version-1 `.copilot/guarded-human-roster.json` snapshot matching the effective human ID Variable. A missing, malformed, mismatched or unreadable snapshot and a loose or unreadable rule each block a non-preview installation with an explicit branch and repair; preview preserves the diagnosis without installing. Doctor reports `approval.roster-snapshot` with a distinct missing, invalid, mismatch or unavailable message and distinguishes loss of Contents read access from a missing file. Doctor reports a loose rule through `approval.rules` and names the up-to-date requirement. It remains read-only. Off and recommend do not require the roster; their terminal Review check still verifies real analysis evidence.
+
+Operator flow: commit the intended snapshot through the protected branch process, update the matching Actions Variable, run Doctor, then synchronize open PRs and rerun their protected workflows. To revoke an ID, the protected snapshot commit is the effective transition that makes old PR heads stale; changing only the Variable does not revoke prior approvals. `COPILOT_TRUSTED_HUMAN_IDS` remains a repository/organization Actions Variable with repository precedence. The file is read from the base, never from PR head contents. No new Secret, privileged runner or PR write capability is required.
+
+**Incremental setup test budget: at least 8 distinct cases** covering strict versus loose rules, matching versus missing/invalid/mismatched/unavailable snapshots, repository precedence, setup blocker and localized Doctor action. Acceptance includes real target-branch rule and file inspection as well as the runtime SDD gates; mocked inspection alone is insufficient for live rollout.
+
+### Roster 404 classification and recovery — #1358 (2026-12-30)
+
+GitHub may answer 404 for a private repository when the caller lacks access, so a 404 for the protected roster alone does not establish that the file is absent ([REST troubleshooting](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api), [Contents endpoint](https://docs.github.com/en/rest/repos/contents#get-repository-content)). In guarded Setup and Doctor, the adapter probes the root Contents directory on the **same repository and target ref** only after a roster 404. A valid directory response, including an empty directory, confirms Contents readability and permits `missing`. Nonempty responses require every entry to have a recognized Contents type and a nonempty path; a denied, absent, malformed or failed root response yields `unavailable`. A readable roster keeps the existing matching, mismatch and invalid outcomes. Off and recommend do not probe the roster. All probes are read-only and use the existing setup token; no roster IDs enter messages or logs.
+
+```mermaid
+flowchart TD
+  R[Read protected roster on target branch] -->|valid file| V[Compare protected snapshot]
+  R -->|invalid file| I[Invalid; block guarded setup]
+  R -->|404| D[Read root Contents on same branch]
+  R -->|other error| U[Unavailable; block guarded setup]
+  D -->|valid directory| M[Missing; commit matching snapshot]
+  D -->|error or malformed| U
+```
+
+Operator flow: run guarded Setup preview or Doctor against the target branch. A **missing** result names that branch and asks for the matching snapshot commit through branch protection. An **unavailable** result names the branch, asks the operator to check the setup token's Contents read permission and branch access, and forbids treating the roster as absent. For example, Doctor shows `approval.roster-snapshot: skipped — The protected human roster snapshot on develop could not be verified` followed by the Contents/branch access action. Non-preview guarded Setup remains blocked in either case; preview is diagnostic only. This changes neither the protected roster contents nor branch rules, Variables, runtime approval eligibility, provider credentials or check requirements.
+
+**Incremental test budget: at least 11 cases**: roster 404 with readable nonempty and empty roots, supported file/directory/symlink/submodule entries, hidden root 404, denied root 403, transport failure, missing entry path, unknown entry type, empty entry path, Setup preview actions for missing versus unavailable, and Doctor statuses/actions. Also retain existing valid/invalid/mismatch and off/recommend controls. Acceptance: focused adapter, Setup and Doctor tests, typecheck, full repository hook and coverage pass; the 3.20.0 guarded rollout still needs live protected-branch verification and a separate canary.
+
+### Consumer gate pin follows the roster contract — #1284 (2026-12-28)
+
+Review on `b838dee8468f269363ef29d389b41f9420852efc` failed with two
+new findings despite CI and coverage success. The consumer template and its
+trusted-source manifest still selected `987deb5609c01d1c65cc46003e6093247c55f9bd`,
+which predates the protected human-roster check. That negative Review remains
+part of the history. The replacement immutable source
+`572f0ed0463dc915f3c24dcebdae7b0d9ff9f5d1` includes the roster check and the later reviewed gate-source provenance fixes;
+the template and manifest MUST select the same exact revision. The source
+still is not a reviewed `master` ancestor, so setup and Doctor MUST remain
+blocked until normal release promotion verifies its ancestry and the current
+protected rule. This commit does not activate or qualify rollout.
+
+The operator flow is: inspect the template and manifest pin, verify the pin
+contains the protected-roster gate, promote that code through the reviewed
+release path, then rerun setup/Doctor and a fresh guarded PR canary. A stale
+pin must not become trusted merely because an older revision eventually
+becomes an ancestor. No configuration, privilege or runner setting changes.
+The existing source/consumer equality and provenance controls cover the pin;
+the runtime SDD records the policy-mode boundary and new negative controls.
+
+### Effective workflow path entries fail closed on line separators — #1420 (2027-01-02)
+
+The effective required-workflow inventory is a security input. A separate
+workflow entry may be ignored only when its path is a complete, direct
+`.github/workflows/*.yml` or `.yaml` filename. A path containing control
+characters or Unicode line and paragraph separators is malformed, even when
+another entry is the exact protected workflow. A malformed entry MUST block
+the protected-source decision rather than disappear from the inventory.
+Setup and Doctor retain their existing named recovery; no rule, credential,
+runner or approval mode changes.
+
+The operator sees a blocked guarded readiness decision and checks the
+effective organization workflow rule before installing or approving. The
+incremental test budget is three distinct malformed Unicode separator
+cases, plus retained ASCII control, trailing-terminator and valid
+space-containing filename controls. Acceptance requires red-to-green focused
+tests, complete hook, workflow/specification validation, final-SHA CI,
+coverage and Review. The protected canary remains necessary after release.

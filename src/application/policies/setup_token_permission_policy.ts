@@ -307,6 +307,10 @@ export function buildWorkflowPatPermissionRequirements(
     const releaseOrHotfix = configuration.features.release
         || configuration.features.hotfix
         || enabledIssueWorkflows.some(kind => kind === 'release' || kind === 'hotfix');
+    // Comment commands inspect the live approval policy and effective branch rules even
+    // when setup currently selects `off`: the organization can enable guarded approval
+    // without reinstalling the comment workflows or rotating their runtime credential.
+    const commentReviewRoute = issueComments || pullRequestComments;
     // Recommendation runs read the same evidence and publish a PR assessment.
     // Only the runtime policy decides whether a native approval may be submitted.
     const approvalEnabled = configuration.pullRequestApproval.mode !== 'off';
@@ -323,29 +327,36 @@ export function buildWorkflowPatPermissionRequirements(
     const hasRuntimeRoute = issues || pullRequests || commits || issueComments
         || pullRequestComments || releaseOrHotfix
         || configuration.features.inactiveIssueClosure === true || approvalEnabled;
-    const organizationVariables = approvalEnabled
-        && organization
-        && resolveSetupResourceTarget(configuration, 'variable', 'PR_APPROVAL_POLICY', remote).scope === 'organization';
+    // Runtime reads the repository policy first, then the organization policy
+    // on a repository 404. The storage choice at setup is not a runtime fence:
+    // a repository variable may be removed after installation. Keep the PAT
+    // able to read that fallback whenever an organization route reads policy.
+    const organizationVariables = organization && (approvalEnabled || commentReviewRoute);
 
     return normalizePermissionRequirements([
         requirement({ role: 'workflow', scope: 'repository', permission: 'Metadata', level: 'read', reason: 'Resolve repository and collaborator metadata.', probe: 'metadata' }),
-        ...(hasRuntimeRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Actions', level: releaseOrHotfix ? 'write' : 'read', reason: releaseOrHotfix ? 'Dispatch selected release or hotfix workflows and check previous runs.' : 'Check previous workflow runs before executing an enabled route.', probe: 'actions' })] : []),
+        ...(hasRuntimeRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Actions', level: releaseOrHotfix || commentReviewRoute ? 'write' : 'read', reason: releaseOrHotfix
+            ? 'Dispatch selected release or hotfix workflows and check previous runs.'
+            : commentReviewRoute ? 'Rerun the trusted required PR workflow for guarded comment rechecks and check previous runs.'
+                : 'Check previous workflow runs before executing an enabled route.', probe: 'actions' })] : []),
         ...(hasRuntimeRoute && !writesContents ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Contents', level: 'read', reason: 'Read repository branches, commits, and files for enabled runtime routes.', probe: 'contents' })] : []),
         ...(writesContents ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Contents', level: 'write', reason: 'Create managed branches, edit files, or merge selected release/hotfix changes.', probe: 'contents' })] : []),
         ...(writesIssues ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Issues', level: 'write', reason: 'Manage selected issue lifecycles, comments, and progress.', probe: 'issues' })] : []),
         ...(writesPullRequests ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Pull requests', level: 'write', reason: 'Manage selected pull request workflows, reviews, or autofix.', probe: 'pull-requests' })] : []),
-        ...(releaseOrHotfix || approvalEnabled ? [requirement({
+        // A comment route can activate guarded approval from the live organization
+        // policy. Its observer also reads classic branch protection through the
+        // credential-bound PAT, even when setup currently selects `off`.
+        ...(releaseOrHotfix || approvalEnabled || commentReviewRoute ? [requirement({
             role: 'workflow', scope: 'repository', permission: 'Administration', level: 'read',
             reason: 'Inspect branch protection and effective rulesets.', probe: 'administration',
         })] : []),
-        ...(approvalEnabled ? [
-            requirement({ role: 'workflow', scope: 'repository', permission: 'Checks', level: 'read', reason: 'Verify current-head required checks and producer identities.', probe: 'checks' }),
-            requirement({ role: 'workflow', scope: 'repository', permission: 'Variables', level: 'read', reason: 'Load the PR approval assessment policy.', probe: 'variables' }),
-        ] : []),
+        // Check Runs reads use the job-local GITHUB_TOKEN: GitHub does not admit
+        // fine-grained PATs on listForRef even when its Checks permission is named.
+        ...(approvalEnabled || commentReviewRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Variables', level: 'read', reason: 'Load the PR approval assessment policy.', probe: 'variables' })] : []),
         ...(organizationMembers ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Members', level: 'read', reason: 'Select or authorize organization members for enabled workflows.', probe: 'members' })] : []),
         ...(organization && issueTypes ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Issue Types', level: 'write', reason: 'Assign configured organization issue types.', probe: 'issue-types' })] : []),
         ...(organization && hasProjects ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Projects', level: 'write', reason: 'Update selected organization Projects.', probe: 'projects' })] : []),
-        ...(organization && organizationVariables ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Variables', level: 'read', reason: 'Load the organization-scoped approval policy.', probe: 'variables' })] : []),
+        ...(organizationVariables ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Variables', level: 'read', reason: 'Load the organization-scoped approval policy.', probe: 'variables' })] : []),
     ]);
 }
 

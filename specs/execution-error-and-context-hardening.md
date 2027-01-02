@@ -147,7 +147,10 @@ semantic contract.
 
 ### 6.1 Closed error taxonomy
 
-`ApplicationErrorCode` contains exactly these values:
+The closed `ApplicationErrorCode` union is defined by
+`src/data/model/application_error.ts`. This table records the baseline semantic
+codes and the completed/incomplete actionable-finding distinction added by #1319; later catalogued
+capabilities may add other codes without changing this baseline contract.
 
 | Code | Kind | Retryable default | Meaning |
 |---|---|---:|---|
@@ -155,7 +158,7 @@ semantic contract.
 | `configuration.unsupported` | configuration | no | installed/runtime capability is unsupported |
 | `authorization.denied` | authorization | no | actor or token lacks required authority |
 | `authorization.credential-invalid` | authorization | no | credential is missing, rejected, or expired |
-| `provider.not-found` | provider | no | required provider resource does not exist |
+| `provider.not-found` | provider | no | required provider resource is absent or hidden from the credential; HTTP 404 alone cannot distinguish the two |
 | `provider.conflict` | provider | yes | provider rejected a conflicting current state |
 | `provider.rate-limited` | provider | yes | quota or secondary limit delayed the operation |
 | `provider.unavailable` | provider | yes | provider or transport is temporarily unavailable |
@@ -169,6 +172,8 @@ semantic contract.
 | `workflow.stale` | workflow | no | newer durable state superseded this event |
 | `workflow.cancelled` | workflow | no | user or platform canceled before completion |
 | `workflow.failed` | workflow | yes | orchestration failed without a narrower code |
+| `workflow.actionable-findings` | workflow | no | a completed Bugbot review is blocked by unresolved actionable findings; correct them before a new review |
+| `workflow.review-incomplete` | workflow | no | actionable findings exist, but a complete Bugbot outcome was not established; inspect coverage and outcome before a new review |
 | `timeout` | workflow | yes | a bounded operation exceeded its deadline |
 | `unexpected` | unknown | no | no reviewed semantic mapping exists |
 
@@ -1019,8 +1024,10 @@ and the attempt creates no Review result. The terminal Action boundary also
 uses `unexpected` for a raw unclassified rejection instead of manufacturing a
 retryable orchestration classification.
 
+
 An unclassified setup failure MUST use the closed `execution-setup-unclassified`
 recovery descriptor with no variables. The localized annotation and Job Summary MUST
+
 render its reviewed impact, action and retained-state copy; the internal
 `ApplicationError.message` is not a presentation field. The descriptor MUST
 reject extra keys or provider text. A representative English annotation is:
@@ -1028,7 +1035,9 @@ reject extra keys or provider text. A representative English annotation is:
 ```text
 Impact: Execution setup stopped before the requested action could run. The cause was not classified.
 Error code: unexpected
+
 Action: Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before rerunning the affected workflow.
+
 Retryable: No
 Reference: <correlation ID>
 ```
@@ -1036,8 +1045,10 @@ Reference: <correlation ID>
 The Job Summary presents the same reviewed meaning in Markdown. Both surfaces
 use Spanish copy for a Spanish repository locale and English fallback for an
 unsupported locale; neither copies an exception or model response.
+
 Section 23 narrows this unclassified recovery to truly unknown causes and makes
 its action text applicable to all installed events.
+
 
 | State | Visible result | Recovery and retained evidence |
 | --- | --- | --- |
@@ -1074,6 +1085,7 @@ in the rendered annotation and Job Summary, plus the code, retry rule,
 correlation and absent Review from the failed run without reading raw logs or
 model output. A later successful run must be recorded
 separately and cannot erase the failed attempt.
+
 
 ## 23. Known pending-link setup conflict and event-neutral recovery — #1329 (2026-12-28)
 

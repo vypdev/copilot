@@ -10,7 +10,7 @@ const marker = createPendingPullRequestLink({ pullRequestNumber: 10, issueNumber
   headRef: identity.headRef, headSha: identity.headSha });
 const managed = `${START}\nCloses #42\n${END}`;
 
-type Scenario = { name: string; body: string; has: boolean; preserve?: boolean; mode?: PullRequestDescriptionMode;
+type Scenario = { name: string; body: string; has: boolean; preserve?: boolean | 'source-too-large'; mode?: PullRequestDescriptionMode;
   issueNumber?: number; identity?: Partial<PullRequestLinkIdentity> };
 
 it.each(['close', 'closes', 'closed', 'fix', 'fixes', 'fixed', 'resolve', 'resolves', 'resolved'])('recognizes the explicit %s keyword', word => {
@@ -32,7 +32,7 @@ const scenarios: readonly Scenario[] = [
   { name: 'wrong repository', body: 'Closes foreign/repo#42', has: false },
   { name: 'wrong issue', body: 'Closes #43', has: false },
   { name: 'staged nonclosing reference', body: 'Refs #42', has: false },
-  { name: 'oversized source', body: 'x'.repeat(65_537) + '\n\nCloses #42', has: false },
+  { name: 'oversized source', body: 'x'.repeat(65_537) + '\n\nCloses #42', has: false, preserve: 'source-too-large' },
   { name: 'invalid pending state', body: 'Closes #42\n\n<!-- copilot:pr-issue-link:invalid -->', has: false },
   { name: 'owned temporary reference only', body: attachPendingPullRequestLink('Refs #42', marker), has: false },
   { name: 'overwritten managed closing reference', body: `Human context\n\n${managed}`, has: true, mode: 'append' },
@@ -57,6 +57,15 @@ it.each(scenarios)('grounds $name in raw source and replacement ownership', scen
   expect(hasExplicitClosingReference(scenario.body, identity.repository, issueNumber)).toBe(scenario.has);
   expect(shouldPreserveClosingReference(scenario.body, scenario.mode ?? 'replace', { ...identity, ...scenario.identity }, issueNumber))
     .toBe(scenario.preserve ?? scenario.has);
+});
+
+it('retains Unicode descriptions when the closing-reference source exceeds the UTF-16 budget', () => {
+  const body = `${'😀'.repeat(32_769)}\n\nCloses #42`;
+  expect(shouldPreserveClosingReference(body, 'replace', identity, 42)).toBe('source-too-large');
+  expect(shouldPreserveClosingReference(body, 'append', identity, 42)).toBe('source-too-large');
+  expect(shouldPreserveClosingReference(body, 'preserve', identity, 42)).toBe('source-too-large');
+  expect(shouldPreserveClosingReference(body, 'disabled', identity, 42)).toBe(false);
+  expect(shouldPreserveClosingReference(body, 'replace', { ...identity, headRepository: 'foreign/repo' }, 42)).toBe(false);
 });
 
 it.each([

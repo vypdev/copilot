@@ -39,6 +39,7 @@ import {
 } from '../../policies/setup_doctor_message_catalog';
 import type { SetupApprovalReadinessPort } from '../../ports/setup_approval_readiness_port';
 import { buildApprovalDoctorChecks } from '../../policies/setup_approval_doctor_policy';
+import { effectiveGuardedHumanIds } from '../../policies/setup_guarded_human_ids_policy';
 import { parsePullRequestApprovalPolicy } from '../../../domain/pull_request_approval_policy';
 
 export interface DoctorRequest {
@@ -207,6 +208,7 @@ export class SetupDoctorUseCase {
       try {
         approvalFacts = await this.dependencies.approvalReadiness.inspect(
           request.owner, request.repository, request.setupToken, approvalConfiguration,
+          effectiveGuardedHumanIds(remoteConfiguration),
         );
       } catch { approvalFacts = undefined; }
     }

@@ -1,4 +1,6 @@
 import { dump, load } from 'js-yaml';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { hasRootLocalSetupAction, renderSetupWorkflowUpgrade } from '../setup_workflow_upgrade';
 import { copilotCommentRunner, COPILOT_COMMENT_REMOTE_WORKFLOW, COPILOT_COMMENT_SELF_WORKFLOW } from '../../domain/copilot_comment_workflow';
 
@@ -9,6 +11,65 @@ const comment = (route: unknown = 'ubuntu-latest') => dump({ on: { issue_comment
 } } });
 
 describe('comment workflow coordination upgrade', () => {
+  const approvalTemplate = readFileSync(join(__dirname, '..', '..', '..', 'setup', 'workflows', 'copilot_issue_comment.yml'), 'utf8');
+  const oldCaller = dump({ on: { issue_comment: { types: ['created', 'edited'] } }, jobs: { 'copilot-issues': {
+    uses: COPILOT_COMMENT_REMOTE_WORKFLOW, with: { 'runs-on': JSON.stringify(['self-hosted', 'codex', 'Linux']) },
+    secrets: { PAT: '${{ secrets.PAT }}' },
+  } } });
+
+  it('adds only the reviewed Approval refresh job while retaining the prior comment runner', () => {
+    const upgraded = renderSetupWorkflowUpgrade(approvalTemplate, oldCaller, { file: 'copilot_issue_comment.yml' });
+    const parsed = load(upgraded) as any;
+    expect(copilotCommentRunner(parsed.jobs['copilot-issues'])).toEqual(['self-hosted', 'codex', 'Linux']);
+    expect(parsed.jobs['refresh-approval-after-recheck']).toEqual((load(approvalTemplate) as any).jobs['refresh-approval-after-recheck']);
+    expect(renderSetupWorkflowUpgrade(approvalTemplate, upgraded, { file: 'copilot_issue_comment.yml' })).toBe(upgraded);
+  });
+
+  it('admits the reviewed helper during default setup without an explicit runner selection', () => {
+    const upgraded = renderSetupWorkflowUpgrade(approvalTemplate, oldCaller);
+    const parsed = load(upgraded) as any;
+    expect(copilotCommentRunner(parsed.jobs['copilot-issues'])).toEqual(['self-hosted', 'codex', 'Linux']);
+    expect(parsed.jobs['refresh-approval-after-recheck']).toEqual((load(approvalTemplate) as any).jobs['refresh-approval-after-recheck']);
+    expect(renderSetupWorkflowUpgrade(approvalTemplate, upgraded)).toBe(upgraded);
+  });
+
+  it('requires separate review for a changed installed Approval refresh job', () => {
+    const previous = load(approvalTemplate) as any;
+    previous.jobs['refresh-approval-after-recheck'].steps[0].with.script = 'return true';
+    expect(() => renderSetupWorkflowUpgrade(approvalTemplate, dump(previous), { file: 'copilot_issue_comment.yml' }))
+      .toThrow('Approval refresh job differs');
+  });
+
+  const inlineApprovalTemplate = readFileSync(join(__dirname, '..', '..', '..', 'setup', 'workflows', 'copilot_pull_request_comment.yml'), 'utf8');
+  const oldInlineCaller = dump({ on: { pull_request_review_comment: { types: ['created', 'edited'] } }, jobs: { 'copilot-pull-requests': {
+    uses: COPILOT_COMMENT_REMOTE_WORKFLOW, with: { 'runs-on': JSON.stringify(['self-hosted', 'codex', 'Linux']) },
+    secrets: { PAT: '${{ secrets.PAT }}' },
+  } } });
+
+  it.each([undefined, { file: 'copilot_pull_request_comment.yml' }])(
+    'adds only the reviewed inline Approval helper with selection %j', selection => {
+      const upgraded = renderSetupWorkflowUpgrade(inlineApprovalTemplate, oldInlineCaller, selection);
+      const parsed = load(upgraded) as any;
+      expect(copilotCommentRunner(parsed.jobs['copilot-pull-requests'])).toEqual(['self-hosted', 'codex', 'Linux']);
+      expect(parsed.jobs['refresh-approval-after-recheck']).toEqual((load(inlineApprovalTemplate) as any).jobs['refresh-approval-after-recheck']);
+      expect(renderSetupWorkflowUpgrade(inlineApprovalTemplate, upgraded, selection)).toBe(upgraded);
+    },
+  );
+
+  it('rejects a changed installed inline Approval helper', () => {
+    const previous = load(inlineApprovalTemplate) as any;
+    previous.jobs['refresh-approval-after-recheck'].steps[0].with.script = 'return true';
+    expect(() => renderSetupWorkflowUpgrade(inlineApprovalTemplate, dump(previous), { file: 'copilot_pull_request_comment.yml' }))
+      .toThrow('Approval refresh job differs');
+  });
+
+  it('does not admit an arbitrary helper job in a reusable comment caller', () => {
+    const template = load(approvalTemplate) as any;
+    template.jobs['unreviewed-helper'] = { 'runs-on': 'ubuntu-latest', steps: [{ run: 'echo unsafe' }] };
+    expect(() => renderSetupWorkflowUpgrade(dump(template), oldCaller, { file: 'copilot_issue_comment.yml' }))
+      .toThrow('Mixed comment workflow jobs');
+  });
+
   it.each(['ubuntu-latest', ['self-hosted', 'codex', 'Linux'], { group: 'trusted', labels: ['self-hosted', 'Linux'] }])('migrates the reviewed native runner %j and stays idempotent', route => {
     const previous = workflow(route).replace('run: echo reviewed', 'uses: vypdev/copilot@v3');
     const result = renderSetupWorkflowUpgrade(comment(), previous);

@@ -20,7 +20,9 @@ import type { Execution } from '../../data/model/execution';
 import type { SynchronizeAgentActivityUseCase } from '../../application/usecases/actions/synchronize_agent_activity_use_case';
 import { Result } from '../../data/model/result';
 import { ApplicationError } from '../../application/errors/application_error';
+
 import { PendingPullRequestLinkError } from '../../domain/pull_request_issue_link_state';
+
 import { logInfo } from '../../utils/logger';
 import { readFileSync } from 'node:fs';
 import { buildPreviousWorkflowRunsQuery } from '../main_run_lifecycle';
@@ -339,6 +341,7 @@ describe('mainRun', () => {
     expect(mockIssueInvoke).not.toHaveBeenCalled();
   });
 
+
   it.each(['ownership', 'invalid', 'ambiguous', 'oversized', 'injected'] as const)(
     'classifies a %s pending PR link failure before Review without disclosing the body', async reason => {
       const execution = mockExecution({ eventName: 'issue_comment', isPullRequest: true });
@@ -356,6 +359,7 @@ describe('mainRun', () => {
       expect(logger.clearAccumulatedLogs).not.toHaveBeenCalled();
     },
   );
+
 
   it('rejects an execution without repository context before calling use cases', async () => {
     const execution = mockExecution({ owner: '', repo: '' });
@@ -926,6 +930,29 @@ describe('mainRun', () => {
     expect(results[0].errors[0]).toMatchObject({ code: 'configuration.invalid' });
     expect(prepareRuntime).not.toHaveBeenCalled();
     expect(mockIssueCommentInvoke).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['invalid', { status: 'invalid', kind: 'release', missingHeadings: ['Version'] }, undefined],
+    ['conflict', { status: 'conflict', kinds: ['release', 'hotfix'] }, undefined],
+    ['disabled durable', { status: 'disabled', kind: 'release' }, { deploymentOrchestration: { phase: 'blocked' } }],
+  ])('1268 review: %s deploy admission names the blocked dispatch at the runtime gate', async (_kind, admission, previous) => {
+    const execution = mockExecution({
+      eventName: 'issues', inputs: { action: 'labeled' }, isIssue: true,
+      issue: { number: 42, isIssue: true, isIssueComment: false, labeled: true, labelAdded: 'deploy' },
+      labels: { ...mockExecution().labels, deploy: 'deploy' },
+    });
+    mockSetupExecutionInvoke.mockImplementation(async context => configuredSetupResult(context, admission, previous));
+
+    const results = await productionMainRun(execution, projectBoardCommandPort,
+      latestTagQueryPort, 'github-workflow');
+
+    expect(execution.issueWorkflowRuntimeMode).toBe('block');
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      steps: [expect.stringContaining('not dispatched')],
+    })]));
+    expect(mockIssueInvoke).not.toHaveBeenCalled();
   });
 
   it('allows a disabled managed pull request to continue without agent preparation', async () => {

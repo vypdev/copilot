@@ -584,3 +584,44 @@ implementation to reflect the new observed contract.
 - Follow-up outside this SDD: SDD selection/generation policy (the companion
   specification), release promotion, and later live provider UX review. PRD/ADR support
   would require a separate future design.
+
+## 21. As-built correction: deploy block after branch preparation failure (#1368)
+
+For a started, branch-required release or hotfix issue, a failed
+`prepareBranches` result identifies the deploy block as `branch-preparation`
+when exact linked-branch readiness is unavailable. This applies both to the
+route without an SDD gate and to a validated SDD draft that still needs a
+linked branch. The operator sees branch preparation recovery without a
+fabricated branch name or deployment dispatch. A successful preparation
+followed by unverified issue linkage remains a separate `link-unverified`
+block.
+
+An SDD gate waiting before a draft exists uses `sdd-gate-unready` and does not
+invoke branch preparation. A drafted SDD whose branch is prepared but whose
+publication fails uses `sdd-unpublished`; an existing linked branch is reused
+without another preparation. This correction does not change branch
+ownership, readiness evidence, or deployment authorization.
+
+Test budget: three focused controls in `issue_use_case.test.ts` (failed
+preparation without an SDD, failed preparation after a validated SDD draft,
+and prepared but unverified link), plus the existing SDD-waiting, publication
+failure and ready-link controls. Acceptance requires the distinct recovery
+IDs, no deploy dispatch on blocked paths, no invented working branch after
+failed preparation, and the ready-link path dispatching only after verification.
+
+## 22. As-built correction: readiness cannot erase a preparation failure
+
+A positive linked-branch reconciliation is an independent fact about the
+branch. It does not turn a failed `prepareBranches` operation into a successful
+one during the same issue event. The issue workflow retains the preparation
+failure, reports `deploy-dispatch-branch-preparation-blocked` for a `deploy`
+event, and withholds obsolete-branch cleanup, deployment dispatch and
+implementation guidance. A later event may retry preparation and reconcile
+the branch from current evidence. This does not change branch ownership or
+the separate deployment authorization.
+
+Test budget: two focused issue-workflow controls, one for a failed release
+preparation followed by positive readiness and one for the same ordering on
+implementation guidance, alongside the existing positive ready-link control.
+Acceptance: neither blocked path dispatches or recommends; the deploy result
+names the preparation recovery even though the linked branch is ready.

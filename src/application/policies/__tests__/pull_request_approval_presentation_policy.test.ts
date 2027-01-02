@@ -38,6 +38,26 @@ describe('approval assessment presentation', () => {
     expect(spanish).not.toContain('A human must review');
     expect(card('recommend', 'bot-author', 'fr-FR')).toContain('Human review needed');
   });
+  it.each([
+    ['target-role', 'target role', 'rama de destino', 'configured target', 'destino configurado'],
+    ['branch-kind', 'branch kind', 'tipo de rama', 'managed branch', 'rama gestionada'],
+    ['linked-issue', 'closing reference', 'referencia de cierre', 'Closes #123', 'Closes #123'],
+  ])('names the %s scope repair in the card and Job Summary in both locales',
+    (code, englishReason, spanishReason, englishAction, spanishAction) => {
+      const english = card('recommend', code, 'en-US', `Missing ${englishReason}.`);
+      const spanish = card('recommend', code, 'es-ES', `Missing ${englishReason}.`);
+      expect(english).toContain(englishReason);
+      expect(english).toContain(englishAction);
+      expect(spanish).toContain(spanishReason);
+      expect(spanish).toContain(spanishAction);
+      expect(spanish).not.toContain(`Missing ${englishReason}.`);
+      for (const [locale, action] of [['en-US', englishAction], ['es-ES', spanishAction]]) {
+        const summary = renderApprovalRunSummary({ target, evidence,
+          decision: { status: 'recommend', code, detail: `Missing ${englishReason}.` },
+          mode: 'guarded', publication: 'published', wakeup: 'workflow_run', locale });
+        expect(summary).toContain(action);
+      }
+    });
 
   it('names a missing Spanish Review and unverified Bugbot without implying approval', () => {
     const body = renderApprovalAssessment({ target,
@@ -90,6 +110,29 @@ describe('approval assessment presentation', () => {
     expect(spanish).toContain(spanishReason);
     expect(spanish).toContain('Exige Copilot / Review desde la App GitHub Actions');
     expect(spanish).not.toContain('No se pudo completar la evaluación de aprobación');
+  });
+  it('explains why a separate required Review status conflicts with the trusted gate', () => {
+    const english = card('blocked', 'review-check-conflicts-with-gate', 'en-US', 'The separate Review status conflicts with the gate.');
+    const spanish = card('blocked', 'review-check-conflicts-with-gate', 'es-ES', 'The separate Review status conflicts with the gate.');
+    expect(english).toContain('remove the separate Copilot / Review required status');
+    expect(spanish).toContain('puede bloquear PRs de forks');
+  });
+  it('names the missing pinned guarded workflow and its repair in both languages', () => {
+    const detail = 'Require the trusted, pinned Copilot guarded Review workflow on this target.';
+    const english = card('blocked', 'guarded-workflow-not-required', 'en-US', detail);
+    const spanish = card('blocked', 'guarded-workflow-not-required', 'es-ES', detail);
+    expect(english).toContain('Require the trusted guarded workflow on the target branch');
+    expect(spanish).toContain('El workflow protegido de Review no es obligatorio');
+    expect(spanish).toContain('Exige el workflow protegido de Review en la rama de destino');
+    expect(spanish).not.toContain('No se pudo completar la evaluación de aprobación');
+  });
+  it('1140 review C67: names the removed human-review rule and its repair in both languages', () => {
+    const detail = 'Require a current approving-review rule with stale-review dismissal before native bot approval.';
+    const english = card('blocked', 'human-approval-rule-missing', 'en-US', detail);
+    const spanish = card('blocked', 'human-approval-rule-missing', 'es-ES', detail);
+    expect(english).toContain('Require at least one approval in the target branch ruleset');
+    expect(spanish).toContain('Falta una regla actual de revisión humana');
+    expect(spanish).toContain('Exige al menos una aprobación en el ruleset de la rama');
   });
   it('distinguishes confirmed native compensation from an ambiguous change request', () => {
     const confirmed = card('blocked', 'approval-compensated', 'es-ES', 'The bot requested changes.');

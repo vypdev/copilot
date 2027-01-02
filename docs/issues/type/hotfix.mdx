@@ -47,7 +47,7 @@ configuration, multiple-active-release handling, OIDC setup, and recovery.
 <Warning>Deploy workflow files should be located in the `.github/workflows` directory of your repository.</Warning>
 
 <Card title="How do I trigger the hotfix deployment?" icon="code-branch">
-  Once your bug fix is merged into the `hotfix` branch and ready for deployment, simply add the **deploy-label** to the issue. This will automatically trigger the hotfix deployment workflow.
+  Once your bug fix is merged into the `hotfix` branch and ready for deployment, add the **deploy-label** to the admitted issue. The hotfix workflow starts only when `in-progress` has started branch management, any required SDD is published, and the exact linked branch is verified. Otherwise the Issue job reports the missing prerequisite without dispatching.
 
   By default, the deployment is triggered with the `deploy` label and uses the `hotfix_workflow.yml` workflow file. You can customize these settings as shown below:
   
@@ -63,6 +63,18 @@ configuration, multiple-active-release handling, OIDC setup, and recovery.
             hotfix-workflow: hotfix_workflow.yml # [!code highlight]
   ```
 </Card>
+
+The Issue job reports a **requested** workflow after GitHub accepts the dispatch;
+check the linked `Task - Hotfix` run before treating preparation as complete.
+If the Issue job stops at dispatch, first inspect the run list for the same
+issue and hotfix branch. A lost dispatch response can leave a run even when the
+Issue job reports failure. The [error reference](/security-operations/operations/error-reference#release-or-hotfix-dispatch-failure)
+explains the safe HTTP category and the next action. Do not retry blindly or
+interpret the dispatch result as a published tag or package.
+
+The project board move follows a confirmed dispatch. A failed board move is
+reported separately and does not change a successful dispatch into a failed
+one. Inspect the run and the issue's project state before retrying either step.
 
 <Card title="Who creates the tag?" icon="rocket">
   The workflow creates or verifies it after production accepts the hotfix. The

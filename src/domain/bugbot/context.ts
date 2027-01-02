@@ -8,6 +8,7 @@ export type BugbotContextSource =
   | "human-conversation"
   | "issue-comments"
   | "pull-request-comments"
+  | "pull-request-reviews"
   | "review-threads"
   | "diff"
   | "rules";

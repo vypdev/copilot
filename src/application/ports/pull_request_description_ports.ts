@@ -5,6 +5,8 @@ import type { BugbotSourceCoverage } from '../../domain/bugbot/context';
 export interface PullRequestDescriptionDetails {
     readonly body: string;
     readonly identity?: PullRequestLinkIdentity;
+    /** Immutable author from the current native PR, not the event payload or body. */
+    readonly authorLogin?: string;
     readonly headBranch: string;
     readonly baseBranch: string;
 }

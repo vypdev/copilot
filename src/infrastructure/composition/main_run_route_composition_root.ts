@@ -7,13 +7,15 @@ import { withChangeSizeDiagnostics } from './change_size_diagnostics_composition
 import { createSddDiffQueryPort } from './sdd_diff_composition_root';
 import { createPullRequestStatusReadPorts } from './pull_request_status_composition_root';
 import { createGithubRuntimeDoctorPorts } from './github_runtime_doctor_composition_root';
+import { GithubGuardedReviewRecheckAdapter } from '../github/github_guarded_review_recheck_adapter';
+import { getGithubActionInput } from '../github_action_input';
 import { createReplyRequestReadPort } from './reply_request_composition_root';
 import { RetireBranchSyncUseCase } from '../../application/usecases/actions/retire_branch_sync_use_case';
 import { RetireProgressUseCase } from '../../application/usecases/actions/retire_progress_use_case';
 import { RetireClosedIssueCardsUseCase } from '../../application/usecases/actions/retire_closed_issue_cards_use_case';
 import { ReconcileClosedIssueMetadataUseCase } from '../../application/usecases/actions/reconcile_closed_issue_metadata_use_case';
 import { ReconcileClosedIssueUseCase } from '../../application/usecases/actions/reconcile_closed_issue_use_case';
-import { bindIssueCompletionMetadata, createIssueCompletionRepository } from './issue_completion_composition_root';
+import { bindIssueCompletionMetadata, createDeploymentIssueOperationQueryPort, createIssueCompletionRepository } from './issue_completion_composition_root';
 import { createNativeStatusReadPort } from './issue_completion_composition_root';
 import type { RememberBranchQueryPorts } from '../../application/usecases/comment_automation_contracts';
 import { createSddEvidenceQueryPort } from './sdd_evidence_composition_root';
@@ -218,6 +220,13 @@ import { createCopilotHistoryReadPort } from './copilot_history_port_factory';
 import { captureVerificationSetup } from '../verification_setup_snapshot';
 import { DISABLED_VERIFICATION_SETUP, type PreparedVerificationSetup } from '../../application/ports/verification_setup_ports';
 
+function createGuardedReviewRecheckAdapter(token: string): GithubGuardedReviewRecheckAdapter {
+  return new GithubGuardedReviewRecheckAdapter(token, undefined, {
+    mainBranch: getGithubActionInput('main-branch') || 'master',
+    developmentBranch: getGithubActionInput('development-branch') || 'develop',
+  }, process.env.COPILOT_EVIDENCE_TOKEN?.trim() ?? '');
+}
+
 export function createIssueCommentUseCaseCompositionRoot(binding: BugbotScmBinding, setup: PreparedVerificationSetup = DISABLED_VERIFICATION_SETUP): IssueCommentUseCase {
   const bugbot = createBugbotCompositionRoot(binding);
   const findings = createFindingsQueryPort();
@@ -231,6 +240,7 @@ export function createIssueCommentUseCaseCompositionRoot(binding: BugbotScmBindi
     bindIssueDescriptionQuery(createIssueContentCompositionRoot(), binding),
     bindOrganizationMembers(createOrganizationMembersCompositionRoot(), binding),
     createFindingsQueryPort(),
+    createDeploymentIssueOperationQueryPort(binding),
   );
   const branchSync = new SyncBranchUseCase(
     bindBranchDependencies(new BranchDependencyRepository(createGraphqlTransportClient()), binding),
@@ -281,6 +291,7 @@ export function createIssueCommentUseCaseCompositionRoot(binding: BugbotScmBindi
     createNativeStatusReadPort(binding),
     createGithubRuntimeDoctorPorts(binding, bugbot.scm.context),
     createDescriptionLinkRecovery(binding),
+    createGuardedReviewRecheckAdapter(binding.token),
   );
 }
 
@@ -297,6 +308,7 @@ export function createPullRequestReviewCommentUseCaseCompositionRoot(binding: Bu
     bindIssueDescriptionQuery(createIssueContentCompositionRoot(), binding),
     bindOrganizationMembers(createOrganizationMembersCompositionRoot(), binding),
     createFindingsQueryPort(),
+    createDeploymentIssueOperationQueryPort(binding),
   );
   const branchSync = new SyncBranchUseCase(
     bindBranchDependencies(new BranchDependencyRepository(createGraphqlTransportClient()), binding),
@@ -345,6 +357,7 @@ export function createPullRequestReviewCommentUseCaseCompositionRoot(binding: Bu
     createNativeStatusReadPort(binding),
     createGithubRuntimeDoctorPorts(binding, bugbot.scm.context),
     createDescriptionLinkRecovery(binding),
+    createGuardedReviewRecheckAdapter(binding.token),
   );
 }
 
@@ -465,5 +478,6 @@ function createDescriptionLinkRecovery(binding: BugbotScmBinding): LinkPullReque
   return new LinkPullRequestIssueUseCase(
     bindPullRequestIssueLink(new PullRequestLifecycleRepository(createPullRequestLifecycleClient()), binding),
     new TimerDelayAdapter(),
+    createDeploymentIssueOperationQueryPort(binding),
   );
 }

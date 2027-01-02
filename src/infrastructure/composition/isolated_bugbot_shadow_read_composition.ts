@@ -9,6 +9,7 @@ import { BugbotGitReviewSourceAdapter } from '../filesystem/bugbot_git_review_so
 import { WorkspaceBugbotRulesRepository } from '../filesystem/workspace_bugbot_rules_repository';
 import { createGraphqlTransportClient } from './github_project_client_factory';
 import { createPullRequestChangesClient, createPullRequestLifecycleClient, createPullRequestReviewCommentClient } from './github_pull_request_client_factory';
+import { completeBugbotSourceCoverage } from '../../domain/bugbot/context';
 
 /** Read capabilities only. The pilot never constructs publication, review, check or receipt ports. */
 export function createIsolatedBugbotShadowReadComposition(binding: {
@@ -36,6 +37,10 @@ export function createIsolatedBugbotShadowReadComposition(binding: {
             listPullRequestReviewComments: async number => {
                 const result = await review.listBugbotPullRequestReviewCommentsBounded(owner, repository, number, token);
                 return { value: result.items, coverage: result.coverage };
+            },
+            listPullRequestReviews: async number => {
+                const value = await review.listPullRequestReviews(owner, repository, number, token);
+                return { value, coverage: completeBugbotSourceCoverage('pull-request-reviews', value.length, Math.ceil(value.length / 100)) };
             },
             listPullRequestReviewThreadStates: async number => {
                 const result = await threads.listBugbotPullRequestReviewThreadStatesBounded(owner, repository, number, token);

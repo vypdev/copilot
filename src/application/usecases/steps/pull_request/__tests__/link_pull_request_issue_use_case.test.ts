@@ -2,6 +2,7 @@ import { ApplicationError } from '../../../../errors/application_error';
 import { createPendingPullRequestLink, attachPendingPullRequestLink, readPendingPullRequestLink } from '../../../../../domain/pull_request_issue_link_state';
 import { LinkPullRequestIssueUseCase } from '../link_pull_request_issue_use_case';
 import type { LinkPullRequestIssueContext } from '../../../pull_request_workflow_context';
+import { deploymentOperationFixture } from '../../../../../testing/deployment_operation_fixture';
 
 jest.mock('../../../../../utils/logger', () => ({ logInfo: jest.fn(), logError: jest.fn() }));
 
@@ -10,12 +11,13 @@ const mockGetDetails = jest.fn();
 const mockUpdateBaseBranch = jest.fn();
 const mockUpdateDescription = jest.fn();
 const mockWait = jest.fn();
+const mockReadOperation = jest.fn();
 const identity = { number: 10, state: 'open' as const, repository: 'owner/repo', headRepository: 'owner/repo', headRef: 'bugfix/42-work', headSha: 'a'.repeat(40) };
 let linkChecks = 0;
-let snapshot: { body: string; baseBranch: string; identity: typeof identity };
-function setDetails(value: { body: string; baseBranch: string }) {
+let snapshot: { body: string; baseBranch: string; identity: typeof identity; authorLogin?: string };
+function setDetails(value: { body: string; baseBranch: string; authorLogin?: string }, native = identity) {
   linkChecks = 0;
-  snapshot = { ...value, identity: { ...identity } };
+  snapshot = { ...value, identity: { ...native } };
   mockGetDetails.mockImplementation(async () => ({ ...snapshot, identity: { ...snapshot.identity } }));
 }
 
@@ -25,6 +27,8 @@ function context(overrides: Partial<LinkPullRequestIssueContext> = {}): LinkPull
     pullRequestNumber: 10,
     originalBaseBranch: 'develop',
     defaultBranch: 'main',
+    botLogin: 'vypbot',
+    deploymentBranchTrees: { release: 'release', hotfix: 'hotfix' },
     ...overrides,
   };
 }
@@ -33,12 +37,13 @@ describe('LinkPullRequestIssueUseCase', () => {
   let useCase: LinkPullRequestIssueUseCase;
 
   beforeEach(() => {
-    for (const mock of [mockIsLinked, mockGetDetails, mockUpdateBaseBranch, mockUpdateDescription, mockWait]) mock.mockReset();
+    for (const mock of [mockIsLinked, mockGetDetails, mockUpdateBaseBranch, mockUpdateDescription, mockWait, mockReadOperation]) mock.mockReset();
     mockIsLinked.mockImplementation(async () => ++linkChecks > 1);
     setDetails({ body: 'Current PR body', baseBranch: 'develop' });
     mockUpdateBaseBranch.mockImplementation(async (_pr, base) => { snapshot.baseBranch = base; });
     mockUpdateDescription.mockImplementation(async (_pr, body) => { snapshot.body = body; });
     mockWait.mockResolvedValue(undefined);
+    mockReadOperation.mockResolvedValue({ kind: 'absent' });
     useCase = new LinkPullRequestIssueUseCase(
       {
         isLinked: mockIsLinked,
@@ -47,6 +52,7 @@ describe('LinkPullRequestIssueUseCase', () => {
         updateDescription: mockUpdateDescription,
       },
       { wait: mockWait },
+      { readOperation: mockReadOperation },
     );
   });
 
@@ -72,6 +78,60 @@ describe('LinkPullRequestIssueUseCase', () => {
     await expect(useCase.invoke(context())).resolves.toEqual([]);
     expect(mockUpdateBaseBranch).not.toHaveBeenCalled();
     expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['valid', '<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->'],
+    ['malformed', '<!-- copilot-deployment operation-id="unfinished"'],
+  ])('does not start PR-issue linkage with an unverified %s deployment marker', async (shape, marker) => {
+    setDetails({ body: `Reviewed release\n\n${marker}`, baseBranch: 'develop' });
+    const result = await useCase.invoke(context());
+    expect(result[0]).toMatchObject({ success: false, executed: true });
+    expect(result[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(mockReadOperation).toHaveBeenCalledTimes(shape === 'valid' ? 1 : 0);
+    expect(mockIsLinked).not.toHaveBeenCalled();
+    expect(mockUpdateBaseBranch).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+    expect(mockWait).not.toHaveBeenCalled();
+    expect(snapshot).toMatchObject({ body: `Reviewed release\n\n${marker}`, baseBranch: 'develop' });
+  });
+
+  it('skips linkage for a deployment marker only after native launcher and PR ownership match', async () => {
+    const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    setDetails({ body, baseBranch: 'master', authorLogin: 'vypbot' }, { ...identity, headRef: 'release/3.4.0' });
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 10 }) });
+    await expect(useCase.invoke(context({ recoveryOnly: true, originalBaseBranch: 'master', expectedHeadRef: 'release/3.4.0' }))).resolves.toEqual([]);
+    expect(mockReadOperation).toHaveBeenCalledWith(355);
+    expect(mockIsLinked).not.toHaveBeenCalled();
+    expect(mockUpdateBaseBranch).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+    expect(snapshot).toMatchObject({ body, baseBranch: 'master' });
+  });
+
+  it('does not trust an ordinary PR even when the launcher snapshot names its number', async () => {
+    const body = 'Ordinary PR\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    setDetails({ body, baseBranch: 'develop', authorLogin: 'alice' });
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 10 }) });
+    const result = await useCase.invoke(context());
+    expect(result[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(mockUpdateBaseBranch).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it('retains both markers and the native base when deployment and pending linkage coexist', async () => {
+    const deployment = '<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    const pending = createPendingPullRequestLink({ pullRequestNumber: 10, issueNumber: 42,
+      originalBaseBranch: 'develop', operationId: '11111111-2222-4333-8444-555555555555', headRepository: identity.headRepository,
+      headRef: identity.headRef, headSha: identity.headSha });
+    const body = attachPendingPullRequestLink(`Reviewed release\n\n${deployment}`, pending);
+    setDetails({ body, baseBranch: 'main' });
+    const result = await useCase.invoke(context({ recoveryOnly: true, originalBaseBranch: 'main' }));
+    expect(result[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(result[0].steps[0]).toContain('pending PR-issue link markers coexist');
+    expect(mockIsLinked).not.toHaveBeenCalled();
+    expect(mockUpdateBaseBranch).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+    expect(snapshot).toMatchObject({ body, baseBranch: 'main' });
   });
 
   it('recovers the recorded original base when a newer invocation observes the temporary default target', async () => {

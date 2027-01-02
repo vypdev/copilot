@@ -17,6 +17,7 @@ import { ENGLISH_BRANCH_SYNC_DEFINITION } from '../../../policies/branch_sync_me
 import { resolveStaticBranchSyncCatalog } from '../../../policies/branch_sync_message_catalog';
 import { renderTransitionNotification } from '../../steps/common/transition_notification_workflow';
 import { catalogPlaceholders, catalogPluralCategories, type CatalogMessage } from '../../../../domain/message_catalog';
+import { ApplicationError } from '../../../errors/application_error';
 
 const dependency = { issueNumber: 42, parentBranch: "develop", workingBranch: "feature/42" };
 const messages = resolveStaticBranchSyncCatalog('en-US');
@@ -261,6 +262,24 @@ describe("ObserveBranchSyncUseCase", () => {
     expect(results[0]).toMatchObject({ success: false, executed: true });
     expect(results[0].steps[0]).toContain("issue #42");
     expect(JSON.stringify(results)).not.toContain("secret provider detail");
+  });
+
+  it('retains the classified comparison failure and does not publish an aligned card', async () => {
+    const context = setup();
+    context.comparisons.compare.mockRejectedValue(new ApplicationError('provider.not-found', 'Managed branch comparison failed.', {
+      recovery: { id: 'branch-comparison-read-failed', variables: {
+        operation: 'repos.compareCommits', reason: 'http-404', permission: 'contents-read',
+      } },
+    }));
+
+    const [result] = await context.useCase.invoke(execution());
+
+    expect(result).toMatchObject({ success: false, executed: true,
+      errors: [{ code: 'provider.not-found', recovery: { id: 'branch-comparison-read-failed' } }],
+      payload: { reconciliationComplete: false },
+    });
+    expect(context.notifications.addComment).not.toHaveBeenCalled();
+    expect(context.notifications.updateComment).not.toHaveBeenCalled();
   });
 
   it('resolves one complete locale slice before publishing branch-sync copy', async () => {

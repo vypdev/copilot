@@ -2,6 +2,7 @@ import type { BugbotVerificationAuthority } from '../../../../../domain/bugbot/v
 import type { BugbotShadowVerificationPort } from '../../../../ports/bugbot_shadow_verification_ports';
 import type { AgentConfiguration } from '../../../../../domain/agent';
 import { PullRequestReviewOperationError } from '../../../../ports/pull_request_review_errors';
+import { ApplicationError } from '../../../../errors/application_error';
 /**
  * Unit tests for DetectPotentialProblemsUseCase (bugbot on push).
  * Covers: skip when OpenCode/issue missing, prompt with/without previous findings,
@@ -181,6 +182,10 @@ describe("DetectPotentialProblemsUseCase", () => {
         ),
       listPullRequestReviewComments: (pullRequestNumber: number) =>
         mockListPullRequestReviewComments('owner', 'repo', pullRequestNumber, 'token'),
+      listPullRequestReviews: (pullRequestNumber: number) =>
+        mockListPullRequestReviews('owner', 'repo', pullRequestNumber, 'token'),
+      updatePullRequestReview: (pullRequestNumber: number, reviewIdentity: string, body: string) =>
+        mockUpdatePullRequestReview('owner', 'repo', pullRequestNumber, reviewIdentity, body, 'token'),
     };
     const readIdentity = async (pullRequestNumber: number) => ({
         number: pullRequestNumber,
@@ -229,6 +234,10 @@ describe("DetectPotentialProblemsUseCase", () => {
           value,
           coverage: completeCoverage('pull-request-comments', value.length),
         };
+      },
+      listPullRequestReviews: async (pullRequestNumber: number) => {
+        const value = await mockListPullRequestReviews('owner', 'repo', pullRequestNumber, 'token');
+        return { value, coverage: completeCoverage('pull-request-reviews', value.length) };
       },
       listPullRequestReviewThreadStates: async (pullRequestNumber: number) => {
         const value = await mockListPullRequestReviewThreadStates(
@@ -914,6 +923,24 @@ describe("DetectPotentialProblemsUseCase", () => {
       contextLogicalProviderReads: 1,
       contextRawProviderRequests: 1,
     }));
+  });
+
+  it('keeps a failed exact-head read failed before model or publication', async () => {
+    const failure = new ApplicationError('provider.unavailable', 'Safe exact-head failure.', {
+      recovery: { id: 'bugbot-exact-head-read-failed', variables: {
+        operation: 'pulls.list', reason: 'http-503', permission: 'pull-requests-read',
+      } },
+    });
+    mockFindExactHeadCandidateNumbers.mockRejectedValueOnce(failure);
+    const results = await invokeUseCase(useCase, baseParam({
+      eventName: 'push', inputs: { before: 'b'.repeat(40), after: 'a'.repeat(40) },
+    }));
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ success: false, executed: true,
+      errors: [{ code: 'provider.unavailable', recovery: { id: 'bugbot-exact-head-read-failed' } }] });
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockAddComment).not.toHaveBeenCalled();
+    expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
   });
 
   it('skips draft pull requests when draft reviews are disabled', async () => {
@@ -1607,6 +1634,10 @@ describe("DetectPotentialProblemsUseCase", () => {
       unresolvePullRequestReviewThread: jest.fn().mockResolvedValue(undefined),
       listPullRequestReviewComments: (pullRequestNumber: number) =>
         mockListPullRequestReviewComments('owner', 'repo', pullRequestNumber, 'secret-token'),
+      listPullRequestReviews: (pullRequestNumber: number) =>
+        mockListPullRequestReviews('owner', 'repo', pullRequestNumber, 'secret-token'),
+      updatePullRequestReview: (pullRequestNumber: number, reviewIdentity: string, body: string) =>
+        mockUpdatePullRequestReview('owner', 'repo', pullRequestNumber, reviewIdentity, body, 'secret-token'),
     };
     const context = {
       getPullRequest: async (pullRequestNumber: number) => ({
@@ -1645,6 +1676,10 @@ describe("DetectPotentialProblemsUseCase", () => {
           value,
           coverage: completeCoverage('pull-request-comments', value.length),
         };
+      },
+      listPullRequestReviews: async (pullRequestNumber: number) => {
+        const value = await mockListPullRequestReviews('owner', 'repo', pullRequestNumber, 'secret-token');
+        return { value, coverage: completeCoverage('pull-request-reviews', value.length) };
       },
       listPullRequestReviewThreadStates: async (pullRequestNumber: number) => {
         const value = await listReviewThreadStates(pullRequestNumber);

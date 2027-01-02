@@ -4,9 +4,17 @@ import { join } from 'node:path';
 import type { ApprovalReadinessFacts, SetupApprovalReadinessPort } from '../application/ports/setup_approval_readiness_port';
 import type { SetupConfiguration } from '../domain/setup';
 import { renderApprovalObserverWorkflow } from '../domain/setup_approval_workflow';
+import { GUARDED_REVIEW_WORKFLOW_PATH, inspectGuardedRequiredWorkflow } from '../domain/guarded_required_workflow';
+import { hasGuardedStaleApprovalRule, hasGuardedStrictUpToDateRule } from '../domain/guarded_stale_approval_rule';
+import { GUARDED_HUMAN_ROSTER_PATH, matchesGuardedHumanRosterSnapshot,
+    parseGuardedHumanRosterSnapshot } from '../domain/guarded_human_roster_snapshot';
+import { verifyGuardedWorkflowSource } from './github/guarded_workflow_source_provenance';
+
+const ROOT_CONTENT_TYPES = new Set(['file', 'dir', 'symlink', 'submodule']);
 
 export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadinessPort {
-    async inspect(owner: string, repository: string, setupToken: string, configuration: Readonly<SetupConfiguration>): Promise<ApprovalReadinessFacts> {
+    async inspect(owner: string, repository: string, setupToken: string, configuration: Readonly<SetupConfiguration>,
+        expectedHumanIds?: ReadonlySet<number>): Promise<ApprovalReadinessFacts> {
         const octokit = github.getOctokit(setupToken);
         const policy = configuration.pullRequestApproval;
         const branches = policy.targetRoles.map(role => ({
@@ -23,6 +31,17 @@ export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadine
                     throw new Error('GitHub returned an invalid effective rules inventory.');
                 }
                 const items = effective.data as Array<Record<string, unknown>>;
+                const rosterSnapshot = policy.mode === 'guarded'
+                    ? await readProtectedRoster(octokit, owner, repository, branch, expectedHumanIds)
+                    : 'not-applicable';
+                const guardedWorkflow = inspectGuardedRequiredWorkflow(items);
+                const trustedWorkflow = guardedWorkflow.sourceSha !== undefined && await verifyGuardedWorkflowSource(
+                    guardedWorkflow.sourceSha,
+                    async sha => (await octokit.rest.repos.compareCommits({ owner: 'vypdev', repo: 'copilot',
+                        base: sha, head: 'master' })).data,
+                    async sha => (await octokit.rest.repos.getContent({ owner: 'vypdev', repo: 'copilot',
+                        path: GUARDED_REVIEW_WORKFLOW_PATH, ref: sha })).data,
+                );
                 let classic: Record<string, unknown> | undefined;
                 try {
                     const response = await octokit.rest.repos.getBranchProtection({ owner, repo: repository, branch });
@@ -54,10 +73,16 @@ export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadine
                 return { role, branch, readable: true, dismissesStaleReviews,
                     approvalCheckCycle: required.includes('Copilot / Approval'),
                     reviewCheckRequired: required.includes('Copilot / Review'),
-                    reviewCheckPinnedToActions: reviewSources.length > 0 && reviewSources.every(id => id === 15368) };
+                    reviewCheckPinnedToActions: reviewSources.length > 0 && reviewSources.every(id => id === 15368),
+                    guardedWorkflowRequired: guardedWorkflow.required,
+                    guardedWorkflowPinnedToTrustedSource: trustedWorkflow,
+                    staleApprovalRulePresent: hasGuardedStaleApprovalRule(items),
+                    strictUpToDate: hasGuardedStrictUpToDateRule(items), rosterSnapshot };
             } catch {
                 return { role, branch, readable: false, dismissesStaleReviews: false,
-                    approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false };
+                    approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
+                    guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
+                    staleApprovalRulePresent: false, strictUpToDate: false, rosterSnapshot: 'unavailable' as const };
             }
         }));
         const defaultBranchWorkflow = await this.compareDefaultBranchWorkflow(octokit, owner, repository, configuration);
@@ -98,6 +123,33 @@ export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadine
         } catch (error) {
             return statusOf(error) === 404 ? 'missing' : 'unavailable';
         }
+    }
+}
+
+async function readProtectedRoster(octokit: ReturnType<typeof github.getOctokit>, owner: string, repo: string,
+    branch: string, expectedHumanIds: ReadonlySet<number> | undefined): Promise<ApprovalReadinessFacts['rules'][number]['rosterSnapshot']> {
+    try {
+        const { data: file } = await octokit.rest.repos.getContent({ owner, repo,
+            path: GUARDED_HUMAN_ROSTER_PATH, ref: branch });
+        if (Array.isArray(file) || file.type !== 'file' || file.encoding !== 'base64'
+            || !('content' in file) || typeof file.content !== 'string' || file.content.length > 8192) return 'invalid';
+        const snapshot = parseGuardedHumanRosterSnapshot(Buffer.from(file.content, 'base64').toString('utf8'));
+        if (!snapshot) return 'invalid';
+        if (!expectedHumanIds) return 'unavailable';
+        return matchesGuardedHumanRosterSnapshot(snapshot, expectedHumanIds) ? 'matching' : 'mismatch';
+    } catch (error) {
+        if (statusOf(error) !== 404) return 'unavailable';
+        try {
+            // A private repository with insufficient Contents access can also return 404.
+            // Confirm the same branch is readable before reporting a missing roster.
+            const { data: root } = await octokit.rest.repos.getContent({ owner, repo, path: '', ref: branch });
+            if (!Array.isArray(root) || root.some(entry => {
+                const item = record(entry);
+                return !item || typeof item.type !== 'string' || !ROOT_CONTENT_TYPES.has(item.type)
+                    || typeof item.path !== 'string' || item.path.length === 0;
+            })) return 'unavailable';
+            return 'missing';
+        } catch { return 'unavailable'; }
     }
 }
 

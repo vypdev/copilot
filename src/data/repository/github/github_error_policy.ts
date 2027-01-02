@@ -1,5 +1,5 @@
 import type { ApplicationErrorCode } from '../../model/application_error';
-import type { IssueDescriptionReadReason } from '../../../domain/issue_description_read_diagnostic';
+import type { GithubReadFailureReason } from '../../../domain/github_read_failure_reason';
 
 export interface GithubErrorShape {
     status?: number;
@@ -16,7 +16,7 @@ export const getGithubErrorStatus = (error: unknown): number | undefined => {
 export const isGithubNotFound = (error: unknown): boolean => getGithubErrorStatus(error) === 404;
 
 /** Reduces an untrusted description-read exception to an HTTP status or allowlisted transport cause. */
-export function githubIssueDescriptionReadReason(error: unknown): IssueDescriptionReadReason {
+export function githubReadFailureReason(error: unknown): GithubReadFailureReason {
     const status = getGithubErrorStatus(error);
     if (status !== undefined && Number.isSafeInteger(status) && status >= 100 && status <= 599) {
         return `http-${status}`;
@@ -29,8 +29,11 @@ export function githubIssueDescriptionReadReason(error: unknown): IssueDescripti
     return 'no-http-status';
 }
 
-/** Maps failed metadata reads without copying untrusted provider text. */
-export function githubReadErrorCode(error: unknown): ApplicationErrorCode {
+/** Compatibility alias for the existing issue-description adapter. */
+export const githubIssueDescriptionReadReason = githubReadFailureReason;
+
+/** Classifies failed GitHub API calls without copying untrusted provider text. */
+export function githubApiErrorCode(error: unknown): ApplicationErrorCode {
     const status = getGithubErrorStatus(error);
     if (status === 401) return 'authorization.credential-invalid';
     if (isGithubRateLimited(error)) return 'provider.rate-limited';
@@ -40,6 +43,9 @@ export function githubReadErrorCode(error: unknown): ApplicationErrorCode {
     if (status === 400 || status === 422) return 'provider.contract-invalid';
     return 'provider.unavailable';
 }
+
+/** Compatibility name for existing metadata-read adapters. */
+export const githubReadErrorCode = githubApiErrorCode;
 
 export const isGithubRateLimited = (error: unknown): boolean => {
     const status = getGithubErrorStatus(error);

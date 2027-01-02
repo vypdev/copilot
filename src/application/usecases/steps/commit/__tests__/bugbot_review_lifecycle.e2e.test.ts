@@ -11,6 +11,7 @@ import type {
 } from '../../../../ports/pull_request_review_comment_ports';
 import { DetectPotentialProblemsUseCase } from '../detect_potential_problems_use_case';
 import { projectBugbotReviewOperationContext } from '../bugbot/bugbot_review_operation_context';
+import { parseMarker } from '../../../../policies/bugbot_finding_marker_policy';
 
 class InMemoryReviewProvider {
   readonly comments: PullRequestReviewComment[] = [];
@@ -128,6 +129,10 @@ function contextPorts(provider: InMemoryReviewProvider) {
       const value = await provider.listPullRequestReviewComments();
       return bounded('pull-request-comments', value, value.length);
     },
+    listPullRequestReviews: async (_number: number) => {
+      const value = await provider.listPullRequestReviews();
+      return bounded('pull-request-reviews', value, value.length);
+    },
     listPullRequestReviewThreadStates: async (_number: number) => {
       const value = await provider.listPullRequestReviewThreadStates();
       return bounded('review-threads', value, Object.keys(value).length);
@@ -207,6 +212,37 @@ function attestPartitionResponse(
 }
 
 describe('Bugbot review lifecycle E2E contract', () => {
+  it('resolves a trusted Review-body-only finding on the next analysis without an inline duplicate', async () => {
+    const provider = new InMemoryReviewProvider();
+    const responses = [
+      { outputLocale: 'en-US', findings: [finding('summary-only', 'src/elsewhere.ts')], resolved_findings: [] },
+      { outputLocale: 'en-US', findings: [], resolved_findings: [{ id: 'summary-only', resolution: 'fixed' }] },
+    ];
+    const useCase = new DetectPotentialProblemsUseCase(
+      { query: jest.fn(async ({ prompt }) => attestPartitionResponse(prompt, responses.shift()!)) },
+      scmPorts(provider),
+    );
+
+    const first = await useCase.invoke(projectBugbotReviewOperationContext(execution()));
+    expect(first[0].success).toBe(true);
+    expect(provider.reviews).toHaveLength(1);
+    expect(provider.comments).toHaveLength(0);
+    expect(parseMarker(provider.reviews[0].body)).toEqual([
+      expect.objectContaining({ findingId: 'summary-only', resolved: false }),
+    ]);
+
+    const second = await useCase.invoke(projectBugbotReviewOperationContext(execution()));
+    expect(second[0].success).toBe(true);
+    expect(provider.reviews).toHaveLength(1);
+    expect(provider.comments).toHaveLength(0);
+    expect(provider.reviews[0].body).toContain('Unchecked token');
+    expect(provider.reviews[0].body).toContain('The token is used before validation.');
+    expect(provider.reviews[0].body).toContain('This snapshot is historical');
+    expect(parseMarker(provider.reviews[0].body)).toEqual([
+      expect.objectContaining({ findingId: 'summary-only', resolved: true, resolution: 'fixed' }),
+    ]);
+  });
+
   it('publishes one native review and durably suppresses a manually dismissed moved finding', async () => {
     const provider = new InMemoryReviewProvider();
     const responses = [

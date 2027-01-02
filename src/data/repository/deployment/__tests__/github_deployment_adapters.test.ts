@@ -34,7 +34,7 @@ function harness() {
     getBySlug: jest.fn().mockResolvedValue({ data: { id: 15368, slug: "github-actions" } }),
   };
   const git = {
-    getRef: jest.fn(),
+    getRef: jest.fn().mockResolvedValue({ data: { object: { sha: "f".repeat(40) } } }),
     createRef: jest.fn(),
     deleteRef: jest.fn(),
   };
@@ -949,6 +949,47 @@ describe("GitHub deployment repository", () => {
       .rejects.toThrow("Could not reconcile");
   });
 
+  it("accepts a no-content merge only after a stable immutable-head source proof", async () => {
+    const value = harness();
+    const source = "a".repeat(40);
+    const current = "c".repeat(40);
+    value.git.getRef.mockResolvedValueOnce({ data: { object: { sha: "e".repeat(40) } } })
+      .mockResolvedValue({ data: { object: { sha: current } } });
+    value.repos.compareCommits.mockResolvedValueOnce({ data: { merge_base_commit: { sha: "f".repeat(40) } } })
+      .mockResolvedValueOnce({ data: { merge_base_commit: { sha: source } } });
+    value.repos.merge.mockResolvedValue({ status: 204, data: {} });
+    await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", source, "token"))
+      .resolves.toBe(current);
+    expect(value.repos.compareCommits).toHaveBeenLastCalledWith({
+      owner: "owner", repo: "repo", base: source, head: current,
+    });
+    expect(value.git.getRef).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses a no-content merge without stable source reachability", async () => {
+    const value = harness();
+    const source = "a".repeat(40);
+    value.git.getRef.mockResolvedValueOnce({ data: { object: { sha: "e".repeat(40) } } })
+      .mockResolvedValue({ data: { object: { sha: "c".repeat(40) } } });
+    value.repos.compareCommits.mockResolvedValue({ data: { merge_base_commit: { sha: "f".repeat(40) } } });
+    value.repos.merge.mockResolvedValue({ status: 204, data: {} });
+    await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", source, "token"))
+      .rejects.toMatchObject({ code: "provider.conflict", retryable: true });
+  });
+
+  it("refuses a no-content merge when the sync ref moves during readback", async () => {
+    const value = harness();
+    const source = "a".repeat(40);
+    value.git.getRef.mockResolvedValueOnce({ data: { object: { sha: "e".repeat(40) } } })
+      .mockResolvedValueOnce({ data: { object: { sha: "c".repeat(40) } } })
+      .mockResolvedValueOnce({ data: { object: { sha: "d".repeat(40) } } });
+    value.repos.compareCommits.mockResolvedValueOnce({ data: { merge_base_commit: { sha: "f".repeat(40) } } })
+      .mockResolvedValueOnce({ data: { merge_base_commit: { sha: source } } });
+    value.repos.merge.mockResolvedValue({ status: 204, data: {} });
+    await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", source, "token"))
+      .rejects.toMatchObject({ code: "provider.conflict", retryable: true });
+  });
+
   it("reuses an advanced sync branch that still contains its target base", async () => {
     const value = harness();
     value.git.getRef.mockResolvedValue({ data: { object: { sha: "e".repeat(40) } } });
@@ -964,6 +1005,50 @@ describe("GitHub deployment repository", () => {
     await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", "a".repeat(40), "token"))
       .resolves.toBe("e".repeat(40));
     expect(value.repos.merge).not.toHaveBeenCalled();
+  });
+
+  it("does not return an unrelated head observed after a mutable-branch reachability check", async () => {
+    const value = harness();
+    const source = "a".repeat(40);
+    const unrelatedHead = "e".repeat(40);
+    const mergedHead = "c".repeat(40);
+    value.git.getRef.mockResolvedValue({ data: { object: { sha: unrelatedHead } } });
+    value.repos.compareCommits.mockImplementation(async ({ head }: { head: string }) => ({
+      data: { merge_base_commit: { sha: head === "sync/release" ? source : "f".repeat(40) } },
+    }));
+    value.repos.merge.mockResolvedValue({ data: { sha: mergedHead } });
+
+    await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", source, "token"))
+      .resolves.toBe(mergedHead);
+    expect(value.repos.compareCommits).toHaveBeenCalledWith({
+      owner: "owner", repo: "repo", base: source, head: unrelatedHead,
+    });
+    expect(value.repos.merge).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: "invalid credential", cause: { status: 401 }, code: "authorization.credential-invalid", retryable: false },
+    { name: "permission denied", cause: { status: 403 }, code: "authorization.denied", retryable: false },
+    { name: "secondary rate limit", cause: { status: 403, response: { headers: { "retry-after": "60" } } }, code: "provider.rate-limited", retryable: true },
+    { name: "merge conflict", cause: { status: 409 }, code: "provider.conflict", retryable: true },
+    { name: "invalid request", cause: { status: 400 }, code: "provider.contract-invalid", retryable: false },
+    { name: "missing resource", cause: { status: 404 }, code: "provider.not-found", retryable: false },
+    { name: "invalid contract", cause: { status: 422 }, code: "provider.contract-invalid", retryable: false },
+    { name: "rate limit", cause: { status: 429 }, code: "provider.rate-limited", retryable: true },
+    { name: "provider unavailable", cause: { status: 503 }, code: "provider.unavailable", retryable: true },
+    { name: "unknown transport", cause: new Error("private provider response"), code: "provider.unavailable", retryable: true },
+  ])("classifies a GitHub branch merge $name without exposing provider text", async ({ cause, code, retryable }) => {
+    const value = harness();
+    value.repos.compareCommits.mockResolvedValue({ data: { merge_base_commit: { sha: "f".repeat(40) } } });
+    value.repos.merge.mockRejectedValue(cause);
+    const error = await value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", "a".repeat(40), "token")
+      .then(() => undefined, cause => cause);
+    expect(error).toMatchObject({ code, retryable });
+    expect(error.message).toContain("sync/release");
+    if (code === "provider.conflict") expect(error.message).toContain("create its managed PR before review and merge");
+    expect(error.message).not.toContain("private provider response");
+    expect(value.git.createRef).not.toHaveBeenCalled();
+    expect(value.git.deleteRef).not.toHaveBeenCalled();
   });
 
   it("deletes a branch idempotently when it is already absent", async () => {

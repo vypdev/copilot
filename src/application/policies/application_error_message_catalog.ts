@@ -128,8 +128,8 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     retainedState: UNCHANGED_STATE_ES,
   }),
   'provider.not-found': Object.freeze({
-    impact: 'No se encontró un recurso necesario del proveedor.',
-    action: 'Verifica el recurso de destino y reintenta la operación.',
+    impact: 'No se encontró un recurso necesario del proveedor o esta credencial no podía verlo.',
+    action: 'Verifica el recurso de destino y el acceso de la credencial antes de reintentar.',
     retainedState: PRESERVED_STATE_ES,
   }),
   'provider.conflict': Object.freeze({
@@ -148,7 +148,7 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     retainedState: PRESERVED_STATE_ES,
   }),
   'provider.contract-invalid': Object.freeze({
-    impact: 'La respuesta del proveedor no se pudo interpretar de forma segura.',
+    impact: 'La petición o respuesta del proveedor no cumplió el contrato admitido.',
     action: 'Revisa la integración del proveedor antes de reintentarlo.',
     retainedState: PRESERVED_STATE_ES,
   }),
@@ -206,6 +206,21 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     impact: 'El workflow no pudo completar la operación solicitada.',
     action: 'Revisa el estado actual y reintenta el paso fallido.',
     retainedState: PRESERVED_STATE_ES,
+  }),
+  'workflow.guarded-review-gate-blocked': Object.freeze({
+    impact: 'El gate obligatorio de Bugbot bloqueó el merge de la revisión actual de la PR.',
+    action: 'Consulta el motivo guarded-review-gate en este job. Atiende la condición indicada: corrige Review o el publicador, restablece permisos o configuración, o solicita la aprobación humana exigida. Después ejecuta el workflow completo en el head actual.',
+    retainedState: 'Se conservaron las revisiones existentes; este resultado bloquea el merge hasta que un nuevo intento válido termine correctamente.',
+  }),
+  'workflow.actionable-findings': Object.freeze({
+    impact: 'Bugbot completó la revisión con hallazgos accionables sin resolver. Este intento queda bloqueado por esos hallazgos.',
+    action: 'Inspecciona y corrige o resuelve los hallazgos; después, revisa de nuevo el commit actual.',
+    retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
+  }),
+  'workflow.review-incomplete': Object.freeze({
+    impact: 'No se pudo confirmar una revisión completa de Bugbot mientras quedan hallazgos accionables. Este intento queda bloqueado.',
+    action: 'Inspecciona la cobertura y el resultado de la revisión, corrige la evidencia incompleta o los hallazgos y vuelve a revisar el commit actual.',
+    retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
   }),
   'workflow.deployment-presentation-failed': Object.freeze({
     impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
@@ -274,6 +289,11 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
   ...ENGLISH_PROGRESS_CAPACITY_CONTENT,
   ...ENGLISH_COMMAND_VALIDATION_CONTENT,
   ...ENGLISH_BRANCH_SYNC_PUBLICATION_CONTENT,
+  'guarded-review-human-required': Object.freeze({
+    impact: 'The guarded Review gate cannot pass this PR revision without a current-head approval from a human reviewer listed in the protected target-branch human roster.',
+    action: 'Ask a human whose numeric GitHub ID is in the protected target-branch human roster and effective {trustedHumanVariable}, with repository write permission, to review and approve the current PR head. Then run the complete protected PR workflow again on that head and confirm its terminal gate succeeds before merging.',
+    retainedState: 'Existing reviews and findings remain visible. No bot approval or passing Bugbot Review is inferred from this blocked gate.',
+  }),
   'stored-configuration-schema-missing': Object.freeze({
     impact: 'Automation stopped for issue/PR #{issueNumber}: the stored configuration has no schema version; version {expectedVersion} is required.',
     action: STORED_CONFIGURATION_ACTION_EN,
@@ -374,6 +394,41 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: 'Correct the exact headings and populated values using the installed Issue Form, or remove conflicting workflow labels. If form and profile disagree, run copilot doctor and review issueWorkflows.fieldMappings. Rerun the workflow after repair.',
     retainedState: 'No branch or planner was started. Issue configuration is unchanged; this run only reports the admission diagnostic.',
   }),
+  'deploy-dispatch-admission-blocked': Object.freeze({
+    impact: 'Deployment was not dispatched because the release or hotfix issue was not admitted.',
+    action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
+    retainedState: 'This run did not start branch work or a deployment workflow. No prior operation state was verified.',
+  }),
+  'deploy-dispatch-issue-not-started': Object.freeze({
+    impact: 'Deployment was not dispatched because the eligible issue has not started its managed branch workflow.',
+    action: 'Add the in-progress label and rerun the issue workflow. Inspect any existing release operation before dispatching manually.',
+    retainedState: 'This run did not dispatch a deployment workflow or start issue branch work.',
+  }),
+  'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+    impact: 'Deployment was not dispatched because branch preparation did not complete, so the required SDD cannot be published.',
+    action: 'Repair branch preparation and rerun the issue workflow before attempting SDD publication.',
+    retainedState: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
+  }),
+  'deploy-dispatch-sdd-gate-unready': Object.freeze({
+    impact: 'Deployment was not dispatched because the required SDD gate is waiting or blocked before a publishable draft exists.',
+    action: 'Resolve the gate diagnostic or answer its questions, then rerun the issue workflow. Configure the gate if it is unavailable.',
+    retainedState: 'This run did not dispatch a deployment workflow or create an SDD draft or branch.',
+  }),
+  'deploy-dispatch-sdd-unpublished': Object.freeze({
+    impact: 'Deployment was not dispatched because the required SDD is not published on the linked branch.',
+    action: 'Complete SDD publication on the verified branch and rerun the issue workflow.',
+    retainedState: 'This run did not dispatch a deployment workflow. The SDD draft and existing operation were retained.',
+  }),
+  'deploy-dispatch-branch-unmanaged': Object.freeze({
+    impact: 'Deployment was not dispatched because this issue has no managed branch requirement.',
+    action: 'Correct the issue workflow profile and rerun the issue event.',
+    retainedState: 'This run did not dispatch a deployment workflow or create a branch link.',
+  }),
+  'deploy-dispatch-link-unverified': Object.freeze({
+    impact: 'Deployment was not dispatched because the exact branch linked to this issue was not verified.',
+    action: 'Repair the issue-to-branch link and rerun the issue workflow, or use explicit dispatch after reviewing the exact source.',
+    retainedState: 'This run did not dispatch a deployment workflow or fabricate a branch link.',
+  }),
   'change-size-reconciliation-failed': Object.freeze({
     impact: 'Size reconciliation stopped at {operation} for target #{targetNumber} (issue #{issueNumber}, configured Project position {projectIndex}; 0 means no Project). Provider: {providerStatus}; request: {providerReference}.',
     action: 'Correct the named authorization, resource or contract error before rerunning the same workflow. For transient failures, wait for provider recovery or rate-limit reset. Reread the target: the failed operation may have applied remotely.',
@@ -390,6 +445,19 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
     retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
   }),
+
+  'bugbot-exact-head-read-failed': Object.freeze({
+    impact: 'Bugbot could not resolve the PR through GitHub {operation} for the exact head ({reason}; required permission: {permission}).',
+    action: '{codeAction} Check the named cause, then rerun the same head. If the cause is unknown, inspect the correlation reference before retrying.',
+    retainedState: 'No current review or approval was established by this failed lookup. Earlier attempts and existing findings remain unchanged.',
+  }),
+
+  'branch-comparison-read-failed': Object.freeze({
+    impact: 'Branch Sync could not compare the managed branches through GitHub {operation} ({reason}; required permission: {permission}).',
+    action: 'Inspect the reason and correlation reference. Verify both refs for a missing-resource result and the workflow credential for an authorization result. {codeAction}',
+    retainedState: 'This comparison did not update a branch recommendation. Existing issue and PR state was preserved; the failed run remains failed.',
+  }),
+
   'execution-setup-pending-link-invalid': Object.freeze({
     impact: 'Execution setup stopped because the pending PR link is invalid or conflicts with the admitted issue or branch state.',
     action: 'Inspect the pending PR link and the admitted managed branch and parent. Restore one verified, consistent link before rerunning the affected workflow.',
@@ -547,6 +615,11 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
   ...SPANISH_PROGRESS_CAPACITY_CONTENT,
   ...SPANISH_COMMAND_VALIDATION_CONTENT,
   ...SPANISH_BRANCH_SYNC_PUBLICATION_CONTENT,
+  'guarded-review-human-required': Object.freeze({
+    impact: 'El gate de Review protegido no puede aprobar esta revisión de la PR sin la aprobación del head actual por una persona incluida en la lista protegida de revisores de la rama de destino.',
+    action: 'Pide a una persona cuyo ID numérico de GitHub figure en la lista protegida de revisores de la rama de destino y en {trustedHumanVariable}, con permiso de escritura en el repositorio, que revise y apruebe el head actual de la PR. Después ejecuta de nuevo el workflow protegido completo en ese head y confirma que su gate terminal pasa antes del merge.',
+    retainedState: 'Las revisiones y los hallazgos existentes siguen visibles. Este bloqueo no implica una aprobación del bot ni un Review de Bugbot aprobado.',
+  }),
   'stored-configuration-schema-missing': Object.freeze({
     impact: 'La automatización se detuvo para la issue/PR #{issueNumber}: la configuración almacenada no tiene versión de esquema; se requiere la versión {expectedVersion}.',
     action: STORED_CONFIGURATION_ACTION_ES,
@@ -647,6 +720,41 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: 'Corrige los encabezados exactos y sus valores con el formulario instalado, o elimina las etiquetas de flujo incompatibles. Si formulario y perfil discrepan, ejecuta copilot doctor y revisa issueWorkflows.fieldMappings. Vuelve a ejecutar el workflow tras la corrección.',
     retainedState: 'No se inició ninguna rama ni planificador. La configuración de la issue permanece igual; esta ejecución solo informa del diagnóstico de admisión.',
   }),
+  'deploy-dispatch-admission-blocked': Object.freeze({
+    impact: 'No se lanzó el despliegue porque la issue de release o hotfix no fue admitida.',
+    action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
+    retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. No se verificó el estado de ninguna operación previa.',
+  }),
+  'deploy-dispatch-issue-not-started': Object.freeze({
+    impact: 'No se lanzó el despliegue porque la issue admitida aún no inició su flujo de rama gestionada.',
+    action: 'Añade la etiqueta in-progress y repite el workflow de la issue. Revisa cualquier operación de release existente antes de lanzarla manualmente.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.',
+  }),
+  'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+    impact: 'No se lanzó el despliegue porque no terminó la preparación de la rama y no se puede publicar el SDD requerido.',
+    action: 'Repara la preparación de la rama y repite el workflow de la issue antes de intentar publicar el SDD.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.',
+  }),
+  'deploy-dispatch-sdd-gate-unready': Object.freeze({
+    impact: 'No se lanzó el despliegue porque el gate del SDD requerido espera una respuesta o está bloqueado antes de disponer de un borrador publicable.',
+    action: 'Resuelve el diagnóstico del gate o responde a sus preguntas y repite el workflow de la issue. Configura el gate si no está disponible.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un borrador del SDD o una rama.',
+  }),
+  'deploy-dispatch-sdd-unpublished': Object.freeze({
+    impact: 'No se lanzó el despliegue porque el SDD requerido no está publicado en la rama vinculada.',
+    action: 'Completa la publicación del SDD en la rama verificada y repite el workflow de la issue.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue. Se conservaron el borrador del SDD y la operación existente.',
+  }),
+  'deploy-dispatch-branch-unmanaged': Object.freeze({
+    impact: 'No se lanzó el despliegue porque la issue no requiere una rama gestionada.',
+    action: 'Corrige el perfil del flujo de la issue y repite el evento.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un vínculo de rama.',
+  }),
+  'deploy-dispatch-link-unverified': Object.freeze({
+    impact: 'No se lanzó el despliegue porque no se verificó la rama exacta vinculada a esta issue.',
+    action: 'Repara el vínculo entre la issue y la rama y repite el workflow, o usa el lanzamiento explícito tras revisar la fuente exacta.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inventó un vínculo de rama.',
+  }),
   'change-size-reconciliation-failed': Object.freeze({
     impact: 'La reconciliación de tamaño se detuvo en {operation} para el destino #{targetNumber} (issue #{issueNumber}, posición del Project configurado {projectIndex}; 0 indica sin Project). Proveedor: {providerStatus}; petición: {providerReference}.',
     action: 'Corrige el error de autorización, recurso o contrato antes de reejecutar el mismo workflow. Ante fallos transitorios, espera a la recuperación del proveedor o del límite. Relee el destino: la operación fallida puede haberse aplicado remotamente.',
@@ -663,6 +771,19 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
     retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
   }),
+
+  'bugbot-exact-head-read-failed': Object.freeze({
+    impact: 'Bugbot no pudo resolver la PR mediante GitHub {operation} para el head exacto ({reason}; permiso requerido: {permission}).',
+    action: '{codeAction} Revisa la causa indicada y repite la ejecución sobre el mismo head. Si la causa es desconocida, consulta la referencia de correlación antes de reintentar.',
+    retainedState: 'Esta búsqueda fallida no acreditó un Review ni un Approval actuales. Se conservaron los intentos anteriores y los hallazgos existentes.',
+  }),
+
+  'branch-comparison-read-failed': Object.freeze({
+    impact: 'Branch Sync no pudo comparar las ramas gestionadas mediante GitHub {operation} ({reason}; permiso requerido: {permission}).',
+    action: 'Revisa el motivo y la referencia de correlación. Comprueba ambas referencias si falta un recurso y la credencial del workflow si se denegó el acceso. {codeAction}',
+    retainedState: 'Esta comparación no actualizó ninguna recomendación de rama. Se conservaron la issue y la PR; la ejecución fallida sigue fallida.',
+  }),
+
   'execution-setup-pending-link-invalid': Object.freeze({
     impact: 'La preparación de la ejecución se detuvo porque el vínculo pendiente de la PR no es válido o no concuerda con el estado admitido de la issue o la rama.',
     action: 'Inspecciona el vínculo pendiente de la PR y la rama y base gestionadas admitidas. Restaura un único vínculo verificado y coherente antes de repetir el workflow afectado.',

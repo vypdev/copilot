@@ -77,6 +77,10 @@ function ports(
       value: [],
       coverage: coverage('pull-request-comments'),
     }),
+    listPullRequestReviews: jest.fn().mockResolvedValue({
+      value: [],
+      coverage: coverage('pull-request-reviews'),
+    }),
     listPullRequestReviewThreadStates: jest.fn().mockResolvedValue({
       value: {},
       coverage: coverage('review-threads'),
@@ -112,8 +116,48 @@ describe('loadBugbotContext', () => {
     expect(reader.getPullRequest).toHaveBeenCalledWith(50);
     expect(reader.findOpenPullRequestsByExactHead).not.toHaveBeenCalled();
     expect(reader.listPullRequestReviewComments).toHaveBeenCalledWith(50);
+    expect(reader.listPullRequestReviews).toHaveBeenCalledWith(50);
     expect(reader.listPullRequestReviewThreadStates).toHaveBeenCalledWith(50);
     expect(reader.getReviewDiffSnapshot).toHaveBeenCalledWith(50, sha);
+  });
+
+  it('retains a trusted review-summary-only finding for resolution without an inline thread', async () => {
+    const findingId = 'src/example.ts:1:summary-only';
+    const body = `Original review finding.\n${buildMarker(findingId, false, 'fp-11111111', 'sf-11111111')}`;
+    const reader = ports({
+      listPullRequestReviews: jest.fn().mockResolvedValue({
+        value: [{ identity: '77', authorLogin: 'bugbot', body }],
+        coverage: coverage('pull-request-reviews', 1),
+      }),
+    });
+
+    const context = await loadBugbotContext(request(), reader);
+
+    expect(context.existingByFindingId[findingId]?.reviewSummary).toMatchObject({
+      reviewIdentity: '77', pullRequestNumber: 50, resolved: false,
+    });
+    expect(context.previousFindingsBlock).toContain(findingId);
+    expect(context.eligibleResolutionIds.has(findingId)).toBe(true);
+    expect(context.coverage.sources).toContainEqual(coverage('pull-request-reviews', 1));
+  });
+
+  it('excludes an untrusted review-summary marker from previous findings', async () => {
+    const findingId = 'src/example.ts:1:untrusted-summary';
+    const reader = ports({
+      listPullRequestReviews: jest.fn().mockResolvedValue({
+        value: [{ identity: '78', authorLogin: 'outside-user', body: buildMarker(findingId, false, 'fp-22222222', 'sf-22222222') }],
+        coverage: coverage('pull-request-reviews', 1),
+      }),
+    });
+
+    const context = await loadBugbotContext(request(), reader);
+    expect(context.existingByFindingId[findingId]).toBeUndefined();
+    expect(context.previousFindingsBlock).not.toContain(findingId);
+  });
+
+  it('fails context loading when the Review-summary provider read fails', async () => {
+    const reader = ports({ listPullRequestReviews: jest.fn().mockRejectedValue(new Error('review read unavailable')) });
+    await expect(loadBugbotContext(request(), reader)).rejects.toThrow('review read unavailable');
   });
 
   it('loads the exact issue_comment PR using its verified provider head identity', async () => {

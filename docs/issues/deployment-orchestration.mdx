@@ -170,11 +170,68 @@ purpose and consequence without repeating the dashboard. The Job Summary shows
 the durable revision, branch/publication facts, retryability, and descriptive
 links; it does not replay internal workflow step logs such as “created” or
 “reused”.
+Managed promotion and reconciliation PR descriptions retain their deployment
+identity marker when the current operation on the native launcher issue records
+that exact PR number and operation ID. Automatic description refresh skips
+verified PRs; `/copilot description` reports that the reviewed body is
+protected. The stored operation kind and PR record establish ownership;
+the native PR must also be authored by the authenticated automation account
+with the exact same-repository head and recorded branch pair. The launcher
+body alone is editable and cannot attest PR creation. Consumer issue label
+names can vary. A copied, stale, malformed or repeated
+marker retains the PR body
+but reports a specific ownership problem. Inspect the launcher issue, correct
+or remove the marker, and retry. If the native issue read is unavailable,
+restore GitHub access first; no description model call or body write occurs.
+Publication, dashboard and milestone markers have separate purposes and do not
+turn an ordinary PR into a managed promotion or reconciliation PR.
+Before a PR event or description command can start PR-to-issue link recovery,
+the link step checks the native body for a deployment marker. A marked PR with
+no pending link skips temporary body/base writes; description ownership is
+then checked independently. If both deployment and pending-link markers are
+present, the step stops with `workflow.stale` and leaves the current body and
+base for maintainer inspection. Do not remove the pending marker or change the
+base without first confirming the launcher operation and native PR state.
 
 New operations snapshot the complete canonical locale profile when they start,
 so a later Variable change cannot switch an in-flight release between languages.
 An operation without that snapshot is invalid and stops before continuation or
 provider mutation. Start a new deployment from valid current configuration.
+
+## Deploy label and branch readiness
+
+Adding `deploy` to a release or hotfix issue starts the configured workflow only
+after Copilot verifies the exact branch linked to that issue and any required
+SDD publication. A remote ref with the expected name is insufficient. If the
+link is missing or readiness cannot be proved, the Issue job fails with
+“Deployment was not dispatched” and names the missing prerequisite. No release
+run or candidate is implied by a green admission step alone.
+If the release or hotfix Issue Form is invalid, its workflow is disabled, or
+workflow labels conflict, the Issue job retains that admission diagnostic and
+also states in its Job Summary that the deploy event was not dispatched;
+blocked admission does not write an Issue comment. Correct the form or
+profile before rerunning; neither an admission error nor a remote branch name
+is proof of a release run. The blocked result proves that this attempt did not
+start branch work or dispatch deployment; it does not assert that a prior
+durable operation exists. Inspect the issue's recorded operation before any
+manual recovery.
+If SDD drafting succeeded but preparing its managed branch failed, repair
+branch preparation before retrying publication. The blocked result must not
+suggest completing SDD publication on a branch that is not ready.
+
+Repair the issue-to-branch link and rerun the Issue workflow on the same
+reviewed source. If that path is unavailable, use the documented explicit
+`workflow_dispatch` route only after checking the exact source and current
+operation state. Do not remove and re-add `deploy` while an operation is
+active; that could initiate another attempt. The failed Issue job and any
+earlier promotion Review remain visible as historical evidence.
+If the provider rejects dispatch or its response is lost, the Issue result
+names the intended workflow and branch and says dispatch is unconfirmed.
+Inspect the run list before retrying; a run may exist despite that error.
+The dispatch error is marked nonretryable for automation even when a temporary
+provider outage is its cause. Reconcile the intended workflow, branch and
+launcher issue against the actual run list before making a deliberate new
+request; a lost response may follow an accepted dispatch.
 
 ## Serialization, durable revisions, and safe retries
 
@@ -240,7 +297,9 @@ deployment credential or mutation adapter.
 
 Retries inspect provider receipts before repeating effects:
 
-- managed PRs use an exact operation/issue/phase marker and frozen head SHA;
+- managed PRs use an exact operation/issue/phase marker and frozen head SHA:
+  promotion uses the recorded source SHA; reconciliation uses the target's
+  recorded sync SHA when present, otherwise its source SHA;
 - auto-merge and merge queue operations are skipped when GitHub already
   confirms the intended state;
 - version tags must resolve, including through annotated tags, to the accepted
@@ -643,6 +702,73 @@ receipt fails safely. No PR is duplicated and no publication phase is replayed.
 The existing dashboard remains the primary status surface; a closed launcher or
 `100%` label alone does not prove that its operation reached `completed`.
 
+If the provider reports conflicting source and target trees while preparing a
+development sync branch, publication remains intact and reconciliation records a
+specific, retryable conflict and the chosen sync branch. Resolve the conflicting
+files on that branch, then resume the same operation so the Action creates and
+records its managed PR. Review and merge that PR after required checks; the
+merge event or a later resume completes reconciliation. Do not manually merge
+an unrecorded PR after a preparation conflict. An open PR whose head moved from
+the recorded SHA still blocks. For an already merged sync PR, a later reviewed head can be
+accepted only when its managed identity matches and Git proves that the stored
+sync SHA and published source are ancestors of that head, that the head is in
+the merge commit, and that the merge and published source reached the target.
+If Copilot first discovers an already merged sync PR before its number was
+recorded, it also proves that the named sync branch contains the reviewed head
+and records that head before applying the merged-PR proof. The branch may have
+advanced after merge; a missing containment proof blocks nonretryably, while
+an unreadable provider result is retryable. Both preserve the publication
+receipt. A false immutable final-head ancestry or merge-inclusion proof is
+also nonretryable: inspect the PR and branch history with a maintainer instead
+of redispatching the same blocked operation as if the proof had passed.
+For an already merged **direct** reconciliation PR, Copilot likewise proves
+that the final reviewed head contains the stored release SHA and that the PR
+merge commit contains that head. This also applies if Copilot first discovers
+the merged PR before its number was recorded in the launcher state. A
+descendant final head is accepted for an already merged reconciliation PR only
+after those ancestry checks and the
+target-branch reachability checks; the promotion itself still requires the
+exact prepared source SHA. Review and check the final reconciliation head
+before merging it. Finding the published source and a merge
+commit separately on the target branch is insufficient. A missing proof blocks
+completion with a `Merged direct reconciliation PR` explanation while keeping
+the publication receipt intact. An unavailable ancestry read is retryable:
+inspect the merged PR and provider availability, then resume the same
+operation. No second release publication is started.
+Before recording an open sync PR, Copilot checks source ancestry from the exact
+commit at its head. If that head differs from the current sync branch, inspect
+and repair the branch or PR, then resume the same operation. If the head matches
+but lacks the published source, inspect and repair sync-branch history before
+resuming. Both pre-recording blocks are retryable; the resumed operation
+rechecks the exact head and source ancestry. A head that moves after its PR was
+recorded still fails the separate nonretryable identity guard. The earlier
+publication remains verified in both cases; neither block starts publication
+again or treats a different branch revision as proof.
+For this sync-branch merge call, a rejected credential (HTTP 401) reports
+`authorization.credential-invalid`. An HTTP 403 with rate-limit evidence reports
+`provider.rate-limited`; a permission-denied 403 reports `authorization.denied`.
+HTTP 409 keeps the specific branch-conflict recovery, while a malformed request
+(HTTP 422) reports `provider.contract-invalid`. The public result never includes
+provider response text. Check the named cause and preserved operation before
+retrying; a generic transport failure alone cannot prove a branch conflict.
+If another writer has already included the published source and GitHub returns
+HTTP 204 without a new merge commit, Copilot accepts the current sync head only
+after proving source ancestry against that exact commit and confirming the
+branch has not moved during readback. Missing ancestry or a moving ref produces
+a specific retryable conflict; any other missing commit receipt remains a
+contract failure.
+The verified final head becomes the expected SHA for sync branch cleanup;
+this applies to both the merge event and a later resume. Cleanup still stops
+if that branch changes again.
+Unproved ancestry or a missing marker leaves the operation blocked; do not
+start another release to repair reconciliation. Provider response text is not
+included in the issue or Job Summary.
+If GitHub cannot answer an ancestry check, the same operation records a
+specific retryable provider failure while retaining the publication receipt;
+this also covers target reachability reads after the PR head is verified, for
+both the merge event and a later resume.
+Inspect provider availability and retry the existing resume workflow.
+
 An issue without a current schema-v3 orchestration block is not resumable. Start
 a fresh deployment operation after confirming that no version tag, npm package,
 or GitHub Release was published manually. Copilot never guesses state from
@@ -777,6 +903,7 @@ reconciliation state. Secrets and OIDC claims are never persisted.
 
 Continuation inputs are wake-up hints. Before mutation, Copilot reloads issue
 state and requires the submitted `operation-id`, expected phase, same-repository
-managed marker, exact branch pair, stored source SHA, and production
+managed marker, exact branch pair, configured release/hotfix branch pattern,
+native prepared head SHA, stored source SHA, and production
 reachability to agree. A fork event, forged marker, stale dispatch, or reordered
 delivery cannot authorize publication.

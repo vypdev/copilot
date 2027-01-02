@@ -58,6 +58,7 @@ export interface GithubPullRequestLifecycleClient {
         draft?: boolean;
         changed_files?: number;
         body?: string | null;
+        user?: { login?: string | null } | null;
         head?: {
           ref?: string | null;
           sha?: string | null;

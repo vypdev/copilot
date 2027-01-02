@@ -91,7 +91,11 @@ for (const stage of ['before-detection', 'during-detection', 'between-preparatio
             + controlledRun.toString() + ')(fixtureOrdinaryRun, ...args, ' + JSON.stringify(stage) + ', ' + JSON.stringify(head) + ');\n';
         const fixture = authenticatedFixture(t, manifest, suffix);
         const child = fixture.launch(directory, 1, output);
-        const { result, pending, detectorCalls, verifierCalls } = JSON.parse(fs.readFileSync(output + '.control.json', 'utf8'));
+        const control = output + '.control.json';
+        assert.ok(fs.existsSync(control), `controlled ${stage} fixture ended before writing its control file: `
+            + `exit=${child.status ?? 'none'}, signal=${child.signal ?? 'none'}, `
+            + `spawn=${child.error?.code ?? 'none'}, cliProbeTimedOut=${String(child.stderr).includes('ETIMEDOUT')}`);
+        const { result, pending, detectorCalls, verifierCalls } = JSON.parse(fs.readFileSync(control, 'utf8'));
         const rows = fs.readFileSync(output, 'utf8').trim().split('\n').map(JSON.parse);
         const terminal = rows.find(row => row.event === 'workflow-result');
         const admitted = rows.find(row => row.event === 'plan').provenance;

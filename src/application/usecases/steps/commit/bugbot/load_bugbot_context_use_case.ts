@@ -4,7 +4,7 @@ import { sameBugbotFramedPullRequest, bugbotFramedSourceMatchesPullRequest } fro
 import { projectBugbotFramedSnapshot } from '../../../../policies/bugbot_framed_snapshot_policy';
 import { ApplicationError } from "../../../../errors/application_error";
 import type { BoundBugbotContextReadPorts } from "../../../../ports/bugbot_context_ports";
-import type { PullRequestReviewComment } from "../../../../ports/pull_request_review_comment_ports";
+import type { PullRequestReviewComment, PullRequestReviewSummary } from "../../../../ports/pull_request_review_comment_ports";
 import { runWithConcurrencyLimit } from "../../../../policies/bounded_concurrency_policy";
 import {
   completeBugbotSourceCoverage,
@@ -18,6 +18,7 @@ import { logDebugInfo } from "../../../../ports/logging_ports";
 import {
   collectPreviousBugbotFindings,
   parseBugbotFindingComments,
+  parseBugbotReviewSummaryFindings,
   type BugbotComment,
 } from "./bugbot_finding_context";
 import { buildPreviousFindingsContext } from "./bugbot_previous_findings_context";
@@ -34,6 +35,7 @@ import type { BugbotContext, BugbotPrContext } from "./types";
 type LoadedSource =
   | { readonly kind: "issue"; readonly value: BugbotComment[]; readonly coverage: BugbotSourceCoverage }
   | { readonly kind: "comments"; readonly value: PullRequestReviewComment[]; readonly coverage: BugbotSourceCoverage }
+  | { readonly kind: "reviews"; readonly value: PullRequestReviewSummary[]; readonly coverage: BugbotSourceCoverage }
   | { readonly kind: "threads"; readonly value: Readonly<Record<string, import("../../../../ports/pull_request_review_comment_ports").PullRequestReviewThreadState>>; readonly coverage: BugbotSourceCoverage }
   | { readonly kind: "diff"; readonly value: import("../../../../ports/bugbot_pull_request_read_ports").PullRequestReviewDiffSnapshot; readonly coverage: BugbotSourceCoverage };
 
@@ -87,6 +89,10 @@ export async function loadBugbotContext(
         return { kind: "comments", value: [...result.value], coverage: result.coverage };
       },
       async () => {
+        const result = await ports.listPullRequestReviews(selectedNumber);
+        return { kind: "reviews", value: [...result.value], coverage: result.coverage };
+      },
+      async () => {
         const result = await ports.listPullRequestReviewThreadStates(selectedNumber);
         return { kind: "threads", value: result.value, coverage: result.coverage };
       },
@@ -99,6 +105,7 @@ export async function loadBugbotContext(
   const loaded = await runWithConcurrencyLimit(tasks, 2);
   const issueComments = sourceValue(loaded, "issue", [] as BugbotComment[]);
   const pullRequestComments = sourceValue(loaded, "comments", [] as PullRequestReviewComment[]);
+  const pullRequestReviews = sourceValue(loaded, "reviews", [] as PullRequestReviewSummary[]);
   const reviewThreadStates = sourceValue(loaded, "threads", {});
   const diff = sourceValue(loaded, "diff", undefined);
   const pullRequestCommentsByNumber = canonicalPullRequest
@@ -113,10 +120,22 @@ export async function loadBugbotContext(
     request.trustedAuthorLogin,
     reviewThreadStatesByPullRequest,
   );
+  const parsedReviews = parseBugbotReviewSummaryFindings(
+    pullRequestReviews,
+    canonicalPullRequest?.number ?? 0,
+    request.trustedAuthorLogin,
+  );
+  for (const [findingId, destinations] of Object.entries(parsedReviews.existingByFindingId)) {
+    parsedComments.existingByFindingId[findingId] = {
+      ...(parsedComments.existingByFindingId[findingId] ?? {}),
+      ...destinations,
+    };
+  }
   const previousFindings = collectPreviousBugbotFindings(
     parsedComments.issueComments,
     parsedComments.existingByFindingId,
     parsedComments.prFindingIdToBody,
+    parsedReviews.findingIdToBody,
   );
   const previousContext = buildPreviousFindingsContext(previousFindings);
   let prContext = canonicalPullRequest && diff ? toPrContext(canonicalPullRequest, diff) : null;
@@ -298,6 +317,11 @@ function sourceValue(
   kind: "comments",
   fallback: PullRequestReviewComment[],
 ): PullRequestReviewComment[];
+function sourceValue(
+  sources: readonly LoadedSource[],
+  kind: "reviews",
+  fallback: PullRequestReviewSummary[],
+): PullRequestReviewSummary[];
 function sourceValue(
   sources: readonly LoadedSource[],
   kind: "threads",

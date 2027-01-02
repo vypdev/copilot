@@ -20,20 +20,31 @@ export function readApprovalWorkflowFile(value: unknown): Buffer | undefined {
     return bytes.length <= MAX_WORKFLOW_BYTES && bytes.toString('base64') === encoded ? bytes : undefined;
 }
 
-/** A PR may supply review data, but its base and head cannot establish executable trust. */
-export function hasTrustedPullRequestReviewExecutable(base: Buffer, head: Buffer, authoritative: Buffer): boolean {
-    if (!base.equals(head) || !base.equals(authoritative)) return false;
+export type PullRequestReviewExecutableProvenance =
+    | 'trusted' | 'base-differs-from-default' | 'head-changes-workflow' | 'published-action-unverified';
+
+/** A candidate workflow is observable, but only identical trusted-default bytes authorize its native producer. */
+export function classifyPullRequestReviewExecutable(base: Buffer, head: Buffer,
+    authoritative: Buffer): PullRequestReviewExecutableProvenance {
+    if (!base.equals(authoritative)) return 'base-differs-from-default';
+    if (!head.equals(authoritative)) return 'head-changes-workflow';
     try {
         const workflow: unknown = load(base.toString('utf8'), { schema: JSON_SCHEMA });
-        if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow)) return false;
+        if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow)) return 'published-action-unverified';
         const jobs = (workflow as Record<string, unknown>).jobs;
-        if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs)) return false;
+        if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs)) return 'published-action-unverified';
         const producer = (jobs as Record<string, unknown>)['copilot-pull-requests'];
-        if (!producer || typeof producer !== 'object' || Array.isArray(producer)) return false;
+        if (!producer || typeof producer !== 'object' || Array.isArray(producer)) return 'published-action-unverified';
         const steps = (producer as Record<string, unknown>).steps;
-        if (!Array.isArray(steps)) return false;
+        if (!Array.isArray(steps)) return 'published-action-unverified';
         const actionSteps = steps.filter(step => step && typeof step === 'object' && !Array.isArray(step)
             && (step as Record<string, unknown>).id === 'copilot');
-        return actionSteps.length === 1 && TRUSTED_ACTION.test((actionSteps[0] as Record<string, unknown>).uses as string);
-    } catch { return false; }
+        return actionSteps.length === 1 && TRUSTED_ACTION.test((actionSteps[0] as Record<string, unknown>).uses as string)
+            ? 'trusted' : 'published-action-unverified';
+    } catch { return 'published-action-unverified'; }
+}
+
+/** A PR may supply review data, but its base and head cannot establish executable trust. */
+export function hasTrustedPullRequestReviewExecutable(base: Buffer, head: Buffer, authoritative: Buffer): boolean {
+    return classifyPullRequestReviewExecutable(base, head, authoritative) === 'trusted';
 }

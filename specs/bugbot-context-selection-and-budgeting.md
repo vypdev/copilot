@@ -608,3 +608,87 @@ A user can split a PR above the endpoint limit to obtain complete review.
 
 See the [GitHub files endpoint](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files)
 and [Bugbot coverage documentation](../docs/bugbot/detection.mdx).
+
+## Exact-head provider-read diagnosis (#1273, 2026-12-28)
+
+The commit workflow's canonical PR lookup used to reduce a failed GitHub
+`pulls.list` call to `provider.unavailable` without its safe HTTP status or
+query name. In #1256, a 503 attempt failed and a later same-head attempt
+succeeded. The later success does not reclassify the failed attempt. This
+amendment changes failure presentation only; canonical selection, request
+bounds, model input, mutation policy and approval gates are unchanged.
+
+```text
+GitHub exact-head read → closed cause and semantic code → failed Action result
+                     → operator corrects cause → same-head retry
+```
+
+Text equivalent: the data adapter reduces a failed exact-head read to a safe
+operation, HTTP or allowlisted transport reason and permission; the existing
+application error carries retryability and a correlation ID to the localized
+Action diagnostic. The operator fixes the named cause and retries the same
+head. No failed read is treated as an empty PR list or a clean review.
+
+| State | Operator-visible example | Action |
+|---|---|---|
+| Pending read | Commit job is resolving the canonical PR | Wait for the run |
+| Failed, transient | `pulls.list`, `http-503`, `provider.unavailable`, retryable | Wait for GitHub recovery; rerun the same head |
+| Failed, authorization | `pulls.list`, `http-403`, `authorization.denied`, nonretryable | Correct Pull requests read access first |
+| Failed, unknown | `pulls.list`, `no-http-status`, correlation reference | Investigate the reference before retrying |
+| Complete | Exact head resolved and ordinary Bugbot review continued | Inspect the Review and Approval checks |
+
+The closed diagnostic MUST admit only `pulls.list`, `pull-requests-read`, a
+three-digit HTTP status in the existing read range, one of the allowlisted
+transport causes, or `no-http-status`. The data adapter MUST use the existing
+GitHub read classification so 401, 403, 404, rate limit and 5xx keep distinct
+semantic codes and retryability. A malformed successful response MUST be a
+nonretryable provider-contract failure, not a transport outage. It MUST NOT
+serialize the provider body,
+credential, PR content, model output or arbitrary headers. A standard
+application correlation ID is the public reference. No new setting, timeout,
+provider request, automatic retry or write is introduced. Existing runs are
+not migrated; the next attempt uses the revised presentation. Rollback keeps
+failed reads failed and preserves prior attempts.
+
+The domain owns the closed fact shape; the repository adapter reduces the
+untrusted GitHub exception; application presentation renders English and
+Spanish impact, cause, action and retained state. The workflow entrypoint
+keeps its existing terminal failure path. The provider adapter cannot decide
+whether to publish a finding or approve a PR. The specification catalog
+validator checks registered paths, ownership and schema; typecheck and the
+targeted adapter, domain and application tests check these layer contracts.
+No general dependency-direction validator is claimed for this amendment.
+
+The additional budget is **13 distinct deterministic cases**, distributed as
+follows. Existing canonical-selection tests remain in force.
+
+| Area | Minimum cases | Required evidence |
+|---|---:|---|
+| HTTP adapter classification | 4 | 503, 403, 401 and rate limit have distinct code/retryability |
+| Transport and unknown reads | 2 | Allowlisted timeout and unknown cause stay failed |
+| Response contract | 2 | Non-array response and malformed PR identity are nonretryable |
+| Closed domain and security | 2 | Forged operation, permission, reason or extra facts rejected; provider prose absent from serialization |
+| Presentation | 2 | English and Spanish show cause, action, retained state and correlation |
+| Workflow boundary | 1 | No empty-list fallback, model or write on failed lookup |
+| **Total** | **13** | Targeted fixtures plus full repository verification |
+
+Acceptance requires the 503 and authorization fixtures to produce distinct operator
+actions, the failed attempt to remain failed, full repository hooks,
+specification validation and the current-head checks. Update the operator
+error reference and Bugbot failure guide with the same recovery instructions.
+
+## 2027-01-02 amendment: Review-body finding context (#1440)
+
+For a canonical PR, context loading also reads all paginated Review summaries
+from the verified PR. This source is reported separately as
+`pull-request-reviews` in coverage. Only markers in bodies authored by the
+authenticated Bugbot identity enter the existing-finding map. The retained
+previous-finding budget remains 100 IDs and 48,000 characters; omitted IDs
+are never eligible for resolution. The new read shares the existing limit of
+two concurrent independent detail operations. A failed Review-summary read
+fails context loading, rather than treating an absent source as clean.
+
+The additional budget is **three cases**: a trusted summary-only marker is
+retained, an untrusted marker is excluded, and a failed provider read does not
+start analysis. The review-state SDD owns marker mutation and no-duplicate
+controls. Acceptance retains full source coverage and the exact-head guard.

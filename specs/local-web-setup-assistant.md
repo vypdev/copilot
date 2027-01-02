@@ -1549,6 +1549,23 @@ for the temporary setup PAT and to bot-PAT rotation guidance separately.
 
 ## 11. Security, permissions, and privacy
 
+For guarded PR assessment, the **workflow PAT** permission table omits Checks:
+native Check reads use the job-local `GITHUB_TOKEN` with Checks access. The
+temporary **setup PAT** has a separate `Checks: read` requirement for guarded
+CI-producer discovery and doctor checks; `recommend` installation can use an
+explicit producer without that grant. P024 tests only the workflow PAT boundary,
+not the guarded setup PAT requirement. The installed approval workflows pass the
+job-local Check token; P024 does not attest behavior when that input is absent.
+The P024 assertion must match its current Jest test; a stale
+test name cannot count as passing acceptance evidence.
+
+The exact-head Review of guarded approval PR #1284 on `81a681f76` found that P024
+incorrectly said *setup PAT* while its linked Jest case exercised
+`buildWorkflowPatPermissionRequirements`. P024 now says *workflow PAT* and links
+to the explicitly named workflow-PAT case, whose executed full Jest name was
+verified. The setup PAT's guarded Checks grant remains a distinct requirement;
+this ledger row does not claim to test it. The failed Review is retained.
+
 1. **Boundary:** the web server is loopback-only, but TCP loopback does not
    identify or isolate the launching OS user: another local user can connect
    to the port. The browser must enter a cryptographically random code shown

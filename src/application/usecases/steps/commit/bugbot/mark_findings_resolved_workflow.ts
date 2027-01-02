@@ -4,6 +4,7 @@ import type { BugbotContext } from './types';
 import type {
     BugbotFindingResolution,
     ExistingPullRequestFindingInfo,
+    ExistingReviewSummaryFindingInfo,
 } from '../../../../../domain/bugbot/finding';
 import { resolveIssueFinding } from './resolve_issue_finding';
 import { resolvePullRequestFinding } from './resolve_pull_request_finding';
@@ -12,6 +13,7 @@ import { bugbotMutationError } from '../../../../errors/bugbot_mutation_error';
 import { ApplicationError } from '../../../../errors/application_error';
 import type { BugbotContextSelectionContext } from './bugbot_review_operation_context';
 import type { BugbotMessageCatalog } from '../../../../policies/bugbot_message_catalog';
+import { resolvePullRequestReviewSummaryFinding } from './resolve_pull_request_review_summary_finding';
 
 export interface MarkFindingsResolvedParam {
     operation: BugbotContextSelectionContext;
@@ -28,9 +30,29 @@ export async function markFindingsResolved(param: MarkFindingsResolvedParam): Pr
         await repairExistingPullRequestFinding(param.ports, param.operation, findingId, existing.pullRequest, errors, param.catalog);
         if (!param.resolvedFindingIds.has(findingId)) continue;
         await resolvePullRequestIfNeeded(param, findingId, existing.pullRequest, errors);
+        await resolveReviewSummaryIfNeeded(param, findingId, existing.reviewSummary, errors);
         await resolveIssueIfNeeded(param, findingId, existing.issue, errors);
     }
     return errors;
+}
+
+async function resolveReviewSummaryIfNeeded(
+    param: MarkFindingsResolvedParam,
+    findingId: string,
+    destination: ExistingReviewSummaryFindingInfo | undefined,
+    errors: ApplicationError[],
+): Promise<void> {
+    if (destination == null || destination.resolved) return;
+    try {
+        await resolvePullRequestReviewSummaryFinding(param.ports.pullRequestComments, {
+            findingId,
+            destination,
+            trustedAuthorLogin: param.operation.trustedAuthorLogin,
+            resolution: param.resolvedFindingResolutions?.get(findingId) ?? 'fixed',
+        }, param.catalog);
+    } catch (cause) {
+        addResolutionError(errors, 'pull request', findingId, cause);
+    }
 }
 
 async function repairExistingPullRequestFinding(

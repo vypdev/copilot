@@ -71,6 +71,16 @@ or in a diagnostic artifact. An opt-in full-log artifact needs a separate
 privacy and retention design; ordinary GitHub Actions logs remain available
 under the repository's existing access rules.
 
+For `CI / Tests and coverage`, first inspect the same-job [coverage command
+receipt](./testing.mdx) and then the linked native archived log. The receipt
+reports only a directly observed child exit or signal, or `unknown`; it does
+not establish why a test timed out or why a runner stopped. If the receipt is
+absent after a lost worker, retain the incomplete evidence rather than
+assigning a process or host cause from the aggregate CI result.
+The run and archived-log links use the validated Actions server URL, including
+on GHES. When that origin is unavailable or invalid, use the current job page;
+the missing link does not change the observed command result.
+
 ## npm package
 
 The CLI is published as the public scoped package `@vypdev/copilot`. The package exposes the global `copilot` executable and includes the compiled Action and CLI bundles, `action.yml`, and the setup templates needed by `copilot setup`.

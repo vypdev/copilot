@@ -18,7 +18,7 @@ function fixture(eventName = 'issue_comment') {
   const updateBaseBranch = jest.fn(async (_number: number, baseBranch: string) => { native = { ...native, baseBranch }; });
   const wait = jest.fn();
   const link = new LinkPullRequestIssueUseCase({ getDetails, updateDescription, updateBaseBranch,
-    isLinked: jest.fn(async () => true) }, { wait });
+    isLinked: jest.fn(async () => true) }, { wait }, { readOperation: jest.fn(async () => ({ kind: 'absent' as const })) });
   const query = jest.fn(async () => {
     expect(native.baseBranch).toBe('develop');
     expect(native.body).not.toContain('copilot:pr-issue-link:');
@@ -30,7 +30,8 @@ function fixture(eventName = 'issue_comment') {
     getDiff: jest.fn(async () => ({ snapshot: { filesWithFirstDiffLine: [{ path: 'src/retry.ts', firstLine: 1 }],
       filesWithDiffLocations: [], changes: [{ filename: 'src/retry.ts', additions: 1, deletions: 0,
       patch: '+retry()', status: 'modified' as const }] }, coverage: { source: 'diff' as const, status: 'complete' as const, pagesFetched: 1, itemsFetched: 1, itemsRetained: 1, omittedItems: 0, truncatedItems: 0, limitReached: false } })) },
-    { getDescription: jest.fn(async () => 'Fix retry handling.') }, { getAllMembers: jest.fn(async () => []) }, { query });
+    { getDescription: jest.fn(async () => 'Fix retry handling.') }, { getAllMembers: jest.fn(async () => []) }, { query },
+    { readOperation: jest.fn(async () => ({ kind: 'absent' as const })) });
   const request: PullRequestDescriptionRequest = { trigger: 'authorized-command', context: { eventName, issueNumber: 42,
     pullRequest: { number: 10, body: '', headBranch: '', baseBranch: 'develop', creator: 'owner' },
     mode: 'replace', membersOnly: false, targetLocale: 'en-US',
@@ -61,6 +62,30 @@ it('stops description and stale persistence if pending repair cannot verify nati
   expect(value.updateDescription).not.toHaveBeenCalled();
   expect(shouldPersistConfiguration({ isSingleAction: false, isPullRequest: true,
     singleAction: { isRecommendStepsAction: false }, currentConfiguration: { results } })).toBe(false);
+});
+it('does not mutate PR linkage before rejecting an unverified deployment marker in a description command', async () => {
+  const value = fixture();
+  const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+  value.setNative({ body, baseBranch: 'develop' });
+  const results = await runPreparedDescriptionCommand(value.request, value.description, value.prepare);
+  expect(value.prepare).toHaveBeenCalledTimes(1);
+  expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+  expect(value.updateBaseBranch).not.toHaveBeenCalled();
+  expect(value.updateDescription).not.toHaveBeenCalled();
+  expect(value.query).not.toHaveBeenCalled();
+  expect(value.native()).toMatchObject({ body, baseBranch: 'develop' });
+});
+it('blocks pending-link recovery before changing a PR that also has a deployment marker', async () => {
+  const value = fixture();
+  const body = `${value.native().body}\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->`;
+  value.setNative({ body });
+  const results = await runPreparedDescriptionCommand(value.request, value.description, value.prepare);
+  expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+  expect(results[0].steps[0]).toContain('pending PR-issue link markers coexist');
+  expect(value.updateBaseBranch).not.toHaveBeenCalled();
+  expect(value.updateDescription).not.toHaveBeenCalled();
+  expect(value.query).not.toHaveBeenCalled();
+  expect(value.native()).toMatchObject({ body, baseBranch: 'main' });
 });
 it('keeps disabled descriptions free of pending-repair mutations', async () => {
   const value = fixture();

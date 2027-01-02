@@ -1,5 +1,5 @@
 export type BugbotContextCoverageStatus = "complete" | "partial";
-export type BugbotContextSource = "selection" | "previous-findings" | "human-conversation" | "issue-comments" | "pull-request-comments" | "review-threads" | "diff" | "rules";
+export type BugbotContextSource = "selection" | "previous-findings" | "human-conversation" | "issue-comments" | "pull-request-comments" | "pull-request-reviews" | "review-threads" | "diff" | "rules";
 export interface BugbotSourceCoverage {
     readonly source: BugbotContextSource;
     readonly status: BugbotContextCoverageStatus;

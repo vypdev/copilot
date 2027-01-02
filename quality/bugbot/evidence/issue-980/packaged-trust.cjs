@@ -13,6 +13,8 @@ const ownerRepo = 'fixture/producer-trust';
 const pr = 42;
 const repositoryId = 27;
 const head = 'a'.repeat(40), base = 'b'.repeat(40), merge = 'c'.repeat(40);
+const guardedSourceSha = 'd'.repeat(40);
+const guardedSourceWorkflow = fs.readFileSync(path.join(__dirname, '../../../../.github/workflows/copilot_pull_request.yml')).toString('base64');
 const authority = { mode: 'disabled', generation: 2, policyDigest: '2'.repeat(64), workflowId: 31, sourceAppId: 15368 };
 
 function receiptZip(value, file = 'copilot-bugbot-verification.json') {
@@ -92,6 +94,11 @@ function fixture(scenario) {
             throw new Error('Unexpected mutation');
         }
         if (resource === prefix + '/actions/variables/PR_APPROVAL_POLICY') return reply({ value: JSON.stringify(policy) });
+        if (resource === '/repos/vypdev/copilot/compare/' + guardedSourceSha + '...master') return reply({ status: 'ahead' });
+        if (resource === '/repos/vypdev/copilot/contents/.github/workflows/copilot_pull_request.yml'
+            && url.searchParams.get('ref') === guardedSourceSha) {
+            return reply({ type: 'file', encoding: 'base64', content: guardedSourceWorkflow });
+        }
         if (resource === prefix) return reply({ id: repositoryId, default_branch: 'develop' });
         if (resource === prefix + '/contents/.github/workflows/copilot_pull_request.yml'
             && [base, head, 'develop'].includes(url.searchParams.get('ref'))) {
@@ -133,10 +140,14 @@ function fixture(scenario) {
             'copilot-status-card-review-receipt.json'));
         if (resource === prefix + '/actions/runs/83/attempts/1/jobs') return reply({ total_count: 1, jobs: [{ check_run_url: 'https://api.github.com/repos/' + ownerRepo + '/check-runs/102' }] });
         if (resource === prefix + '/rules/branches/develop') return reply([
-            { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
-            { type: 'required_status_checks', parameters: { required_status_checks: [
-                { context: 'Copilot / Review', integration_id: 15368 },
-            ] } },
+            { type: 'pull_request', parameters: {
+                dismiss_stale_reviews_on_push: true,
+                required_approving_review_count: scenario.humanRuleMissing ? 0 : 1,
+            } },
+            { type: 'workflows', parameters: { workflows: [{
+                path: '.github/workflows/copilot_pull_request.yml', repository_id: 891781467,
+                ref: 'refs/heads/master', sha: guardedSourceSha,
+            }] } },
         ]);
         if (resource === prefix + '/branches/develop/protection') return reply({ message: 'Not found' }, 404);
         if (resource === '/user') return reply({ id: 10 });
@@ -157,6 +168,7 @@ const cases = [
     { id: 'prior-policy', receipt: { policyDigest: '1'.repeat(64), generation: 1 }, decision: 'pending (bugbot-missing)' },
     { id: 'prior-attempt', receipt: { attempt: 2 }, decision: 'pending (bugbot-missing)' },
     { id: 'authorized-current', decision: 'already-approved (approved)', approvals: 1 },
+    { id: 'human-rule-missing', humanRuleMissing: true, decision: 'blocked (human-approval-rule-missing)' },
     { id: 'rollback-stale-same-sha', receipt: { mode: 'enforced', policyDigest: '1'.repeat(64), generation: 1 }, decision: 'pending (bugbot-missing)' },
     { id: 'rollback-fresh-same-sha', decision: 'already-approved (approved)', approvals: 1 },
     { id: 'human-approved', human: 'APPROVED', decision: 'recommend (human-approved)' },

@@ -39,7 +39,7 @@ export interface GithubDeploymentClient {
       getContent(parameters: Record<string, unknown>): Promise<{ data: unknown }>;
       compareCommits(parameters: Record<string, unknown>): Promise<{ data: { status?: string; merge_base_commit?: { sha?: string } } }>;
       listBranches(parameters: Record<string, unknown>): Promise<{ data: Array<{ name: string }> }>;
-      merge(parameters: Record<string, unknown>): Promise<{ data: { sha?: string; message?: string } }>;
+      merge(parameters: Record<string, unknown>): Promise<{ status?: number; data: { sha?: string; message?: string } }>;
     };
     git: {
       getRef(parameters: Record<string, unknown>): Promise<{ data: { object: { sha: string } } }>;

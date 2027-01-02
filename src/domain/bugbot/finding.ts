@@ -62,10 +62,21 @@ export interface ExistingPullRequestFindingInfo {
   resolution?: BugbotFindingResolution;
 }
 
+/** Durable marker in a submitted review body, separate from inline threads. */
+export interface ExistingReviewSummaryFindingInfo {
+  reviewIdentity: string;
+  pullRequestNumber: number;
+  resolved: boolean;
+  fingerprint?: string;
+  semanticFingerprint?: string;
+  resolution?: BugbotFindingResolution;
+}
+
 /** Tracks each durable destination independently so partial failures remain retryable. */
 export interface ExistingFindingInfo {
   issue?: ExistingIssueFindingInfo;
   pullRequest?: ExistingPullRequestFindingInfo;
+  reviewSummary?: ExistingReviewSummaryFindingInfo;
 }
 
 export type ExistingByFindingId = Record<string, ExistingFindingInfo>;
@@ -73,7 +84,7 @@ export type ExistingByFindingId = Record<string, ExistingFindingInfo>;
 export function isExistingFindingFullyResolved(
   finding: ExistingFindingInfo,
 ): boolean {
-  const destinations = [finding.issue, finding.pullRequest].filter(
+  const destinations = [finding.issue, finding.pullRequest, finding.reviewSummary].filter(
     (destination) => destination != null,
   );
   return (
@@ -101,14 +112,16 @@ export function findExistingFindingMatch(
   if (finding.fingerprint) {
     const locationMatches = candidates.filter(([, candidate]) =>
       candidate.issue?.fingerprint === finding.fingerprint
-      || candidate.pullRequest?.fingerprint === finding.fingerprint,
+      || candidate.pullRequest?.fingerprint === finding.fingerprint
+      || candidate.reviewSummary?.fingerprint === finding.fingerprint,
     );
     if (locationMatches.length > 0) return uniqueFindingMatch(locationMatches);
   }
   if (!finding.semanticFingerprint) return undefined;
   const semanticMatches = candidates.filter(([, candidate]) =>
     candidate.issue?.semanticFingerprint === finding.semanticFingerprint
-    || candidate.pullRequest?.semanticFingerprint === finding.semanticFingerprint,
+    || candidate.pullRequest?.semanticFingerprint === finding.semanticFingerprint
+    || candidate.reviewSummary?.semanticFingerprint === finding.semanticFingerprint,
   );
   return uniqueFindingMatch(semanticMatches);
 }
@@ -171,10 +184,12 @@ function identitiesAreCompatible(
   const existingFingerprints = [
     existing.issue?.fingerprint,
     existing.pullRequest?.fingerprint,
+    existing.reviewSummary?.fingerprint,
   ].filter(Boolean);
   const existingSemanticFingerprints = [
     existing.issue?.semanticFingerprint,
     existing.pullRequest?.semanticFingerprint,
+    existing.reviewSummary?.semanticFingerprint,
   ].filter(Boolean);
   return (finding.fingerprint !== undefined
       && existingFingerprints.includes(finding.fingerprint))

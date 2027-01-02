@@ -32443,8 +32443,8 @@ const SPANISH_CONTENT = Object.freeze({
         retainedState: UNCHANGED_STATE_ES,
     }),
     'provider.not-found': Object.freeze({
-        impact: 'No se encontró un recurso necesario del proveedor.',
-        action: 'Verifica el recurso de destino y reintenta la operación.',
+        impact: 'No se encontró un recurso necesario del proveedor o esta credencial no podía verlo.',
+        action: 'Verifica el recurso de destino y el acceso de la credencial antes de reintentar.',
         retainedState: PRESERVED_STATE_ES,
     }),
     'provider.conflict': Object.freeze({
@@ -32463,7 +32463,7 @@ const SPANISH_CONTENT = Object.freeze({
         retainedState: PRESERVED_STATE_ES,
     }),
     'provider.contract-invalid': Object.freeze({
-        impact: 'La respuesta del proveedor no se pudo interpretar de forma segura.',
+        impact: 'La petición o respuesta del proveedor no cumplió el contrato admitido.',
         action: 'Revisa la integración del proveedor antes de reintentarlo.',
         retainedState: PRESERVED_STATE_ES,
     }),
@@ -32521,6 +32521,21 @@ const SPANISH_CONTENT = Object.freeze({
         impact: 'El workflow no pudo completar la operación solicitada.',
         action: 'Revisa el estado actual y reintenta el paso fallido.',
         retainedState: PRESERVED_STATE_ES,
+    }),
+    'workflow.guarded-review-gate-blocked': Object.freeze({
+        impact: 'El gate obligatorio de Bugbot bloqueó el merge de la revisión actual de la PR.',
+        action: 'Consulta el motivo guarded-review-gate en este job. Atiende la condición indicada: corrige Review o el publicador, restablece permisos o configuración, o solicita la aprobación humana exigida. Después ejecuta el workflow completo en el head actual.',
+        retainedState: 'Se conservaron las revisiones existentes; este resultado bloquea el merge hasta que un nuevo intento válido termine correctamente.',
+    }),
+    'workflow.actionable-findings': Object.freeze({
+        impact: 'Bugbot completó la revisión con hallazgos accionables sin resolver. Este intento queda bloqueado por esos hallazgos.',
+        action: 'Inspecciona y corrige o resuelve los hallazgos; después, revisa de nuevo el commit actual.',
+        retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
+    }),
+    'workflow.review-incomplete': Object.freeze({
+        impact: 'No se pudo confirmar una revisión completa de Bugbot mientras quedan hallazgos accionables. Este intento queda bloqueado.',
+        action: 'Inspecciona la cobertura y el resultado de la revisión, corrige la evidencia incompleta o los hallazgos y vuelve a revisar el commit actual.',
+        retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
     }),
     'workflow.deployment-presentation-failed': Object.freeze({
         impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
@@ -32587,6 +32602,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
     ...progress_capacity_messages_1.ENGLISH_PROGRESS_CAPACITY_CONTENT,
     ...comment_command_validation_message_catalog_1.ENGLISH_COMMAND_VALIDATION_CONTENT,
     ...branch_sync_publication_messages_1.ENGLISH_BRANCH_SYNC_PUBLICATION_CONTENT,
+    'guarded-review-human-required': Object.freeze({
+        impact: 'The guarded Review gate cannot pass this PR revision without a current-head approval from a human reviewer listed in the protected target-branch human roster.',
+        action: 'Ask a human whose numeric GitHub ID is in the protected target-branch human roster and effective {trustedHumanVariable}, with repository write permission, to review and approve the current PR head. Then run the complete protected PR workflow again on that head and confirm its terminal gate succeeds before merging.',
+        retainedState: 'Existing reviews and findings remain visible. No bot approval or passing Bugbot Review is inferred from this blocked gate.',
+    }),
     'stored-configuration-schema-missing': Object.freeze({
         impact: 'Automation stopped for issue/PR #{issueNumber}: the stored configuration has no schema version; version {expectedVersion} is required.',
         action: STORED_CONFIGURATION_ACTION_EN,
@@ -32687,6 +32707,41 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Correct the exact headings and populated values using the installed Issue Form, or remove conflicting workflow labels. If form and profile disagree, run copilot doctor and review issueWorkflows.fieldMappings. Rerun the workflow after repair.',
         retainedState: 'No branch or planner was started. Issue configuration is unchanged; this run only reports the admission diagnostic.',
     }),
+    'deploy-dispatch-admission-blocked': Object.freeze({
+        impact: 'Deployment was not dispatched because the release or hotfix issue was not admitted.',
+        action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
+        retainedState: 'This run did not start branch work or a deployment workflow. No prior operation state was verified.',
+    }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'Deployment was not dispatched because the eligible issue has not started its managed branch workflow.',
+        action: 'Add the in-progress label and rerun the issue workflow. Inspect any existing release operation before dispatching manually.',
+        retainedState: 'This run did not dispatch a deployment workflow or start issue branch work.',
+    }),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+        impact: 'Deployment was not dispatched because branch preparation did not complete, so the required SDD cannot be published.',
+        action: 'Repair branch preparation and rerun the issue workflow before attempting SDD publication.',
+        retainedState: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'Deployment was not dispatched because the required SDD gate is waiting or blocked before a publishable draft exists.',
+        action: 'Resolve the gate diagnostic or answer its questions, then rerun the issue workflow. Configure the gate if it is unavailable.',
+        retainedState: 'This run did not dispatch a deployment workflow or create an SDD draft or branch.',
+    }),
+    'deploy-dispatch-sdd-unpublished': Object.freeze({
+        impact: 'Deployment was not dispatched because the required SDD is not published on the linked branch.',
+        action: 'Complete SDD publication on the verified branch and rerun the issue workflow.',
+        retainedState: 'This run did not dispatch a deployment workflow. The SDD draft and existing operation were retained.',
+    }),
+    'deploy-dispatch-branch-unmanaged': Object.freeze({
+        impact: 'Deployment was not dispatched because this issue has no managed branch requirement.',
+        action: 'Correct the issue workflow profile and rerun the issue event.',
+        retainedState: 'This run did not dispatch a deployment workflow or create a branch link.',
+    }),
+    'deploy-dispatch-link-unverified': Object.freeze({
+        impact: 'Deployment was not dispatched because the exact branch linked to this issue was not verified.',
+        action: 'Repair the issue-to-branch link and rerun the issue workflow, or use explicit dispatch after reviewing the exact source.',
+        retainedState: 'This run did not dispatch a deployment workflow or fabricate a branch link.',
+    }),
     'change-size-reconciliation-failed': Object.freeze({
         impact: 'Size reconciliation stopped at {operation} for target #{targetNumber} (issue #{issueNumber}, configured Project position {projectIndex}; 0 means no Project). Provider: {providerStatus}; request: {providerReference}.',
         action: 'Correct the named authorization, resource or contract error before rerunning the same workflow. For transient failures, wait for provider recovery or rate-limit reset. Reread the target: the failed operation may have applied remotely.',
@@ -32701,6 +32756,16 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'GitHub {operation} could not read the issue or PR description ({reason}; required permission: {permission}).',
         action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
         retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
+    }),
+    'bugbot-exact-head-read-failed': Object.freeze({
+        impact: 'Bugbot could not resolve the PR through GitHub {operation} for the exact head ({reason}; required permission: {permission}).',
+        action: '{codeAction} Check the named cause, then rerun the same head. If the cause is unknown, inspect the correlation reference before retrying.',
+        retainedState: 'No current review or approval was established by this failed lookup. Earlier attempts and existing findings remain unchanged.',
+    }),
+    'branch-comparison-read-failed': Object.freeze({
+        impact: 'Branch Sync could not compare the managed branches through GitHub {operation} ({reason}; required permission: {permission}).',
+        action: 'Inspect the reason and correlation reference. Verify both refs for a missing-resource result and the workflow credential for an authorization result. {codeAction}',
+        retainedState: 'This comparison did not update a branch recommendation. Existing issue and PR state was preserved; the failed run remains failed.',
     }),
     'execution-setup-pending-link-invalid': Object.freeze({
         impact: 'Execution setup stopped because the pending PR link is invalid or conflicts with the admitted issue or branch state.',
@@ -32858,6 +32923,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
     ...progress_capacity_messages_1.SPANISH_PROGRESS_CAPACITY_CONTENT,
     ...comment_command_validation_message_catalog_1.SPANISH_COMMAND_VALIDATION_CONTENT,
     ...branch_sync_publication_messages_1.SPANISH_BRANCH_SYNC_PUBLICATION_CONTENT,
+    'guarded-review-human-required': Object.freeze({
+        impact: 'El gate de Review protegido no puede aprobar esta revisión de la PR sin la aprobación del head actual por una persona incluida en la lista protegida de revisores de la rama de destino.',
+        action: 'Pide a una persona cuyo ID numérico de GitHub figure en la lista protegida de revisores de la rama de destino y en {trustedHumanVariable}, con permiso de escritura en el repositorio, que revise y apruebe el head actual de la PR. Después ejecuta de nuevo el workflow protegido completo en ese head y confirma que su gate terminal pasa antes del merge.',
+        retainedState: 'Las revisiones y los hallazgos existentes siguen visibles. Este bloqueo no implica una aprobación del bot ni un Review de Bugbot aprobado.',
+    }),
     'stored-configuration-schema-missing': Object.freeze({
         impact: 'La automatización se detuvo para la issue/PR #{issueNumber}: la configuración almacenada no tiene versión de esquema; se requiere la versión {expectedVersion}.',
         action: STORED_CONFIGURATION_ACTION_ES,
@@ -32958,6 +33028,41 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Corrige los encabezados exactos y sus valores con el formulario instalado, o elimina las etiquetas de flujo incompatibles. Si formulario y perfil discrepan, ejecuta copilot doctor y revisa issueWorkflows.fieldMappings. Vuelve a ejecutar el workflow tras la corrección.',
         retainedState: 'No se inició ninguna rama ni planificador. La configuración de la issue permanece igual; esta ejecución solo informa del diagnóstico de admisión.',
     }),
+    'deploy-dispatch-admission-blocked': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue de release o hotfix no fue admitida.',
+        action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
+        retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. No se verificó el estado de ninguna operación previa.',
+    }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue admitida aún no inició su flujo de rama gestionada.',
+        action: 'Añade la etiqueta in-progress y repite el workflow de la issue. Revisa cualquier operación de release existente antes de lanzarla manualmente.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.',
+    }),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+        impact: 'No se lanzó el despliegue porque no terminó la preparación de la rama y no se puede publicar el SDD requerido.',
+        action: 'Repara la preparación de la rama y repite el workflow de la issue antes de intentar publicar el SDD.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'No se lanzó el despliegue porque el gate del SDD requerido espera una respuesta o está bloqueado antes de disponer de un borrador publicable.',
+        action: 'Resuelve el diagnóstico del gate o responde a sus preguntas y repite el workflow de la issue. Configura el gate si no está disponible.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un borrador del SDD o una rama.',
+    }),
+    'deploy-dispatch-sdd-unpublished': Object.freeze({
+        impact: 'No se lanzó el despliegue porque el SDD requerido no está publicado en la rama vinculada.',
+        action: 'Completa la publicación del SDD en la rama verificada y repite el workflow de la issue.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue. Se conservaron el borrador del SDD y la operación existente.',
+    }),
+    'deploy-dispatch-branch-unmanaged': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue no requiere una rama gestionada.',
+        action: 'Corrige el perfil del flujo de la issue y repite el evento.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un vínculo de rama.',
+    }),
+    'deploy-dispatch-link-unverified': Object.freeze({
+        impact: 'No se lanzó el despliegue porque no se verificó la rama exacta vinculada a esta issue.',
+        action: 'Repara el vínculo entre la issue y la rama y repite el workflow, o usa el lanzamiento explícito tras revisar la fuente exacta.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inventó un vínculo de rama.',
+    }),
     'change-size-reconciliation-failed': Object.freeze({
         impact: 'La reconciliación de tamaño se detuvo en {operation} para el destino #{targetNumber} (issue #{issueNumber}, posición del Project configurado {projectIndex}; 0 indica sin Project). Proveedor: {providerStatus}; petición: {providerReference}.',
         action: 'Corrige el error de autorización, recurso o contrato antes de reejecutar el mismo workflow. Ante fallos transitorios, espera a la recuperación del proveedor o del límite. Relee el destino: la operación fallida puede haberse aplicado remotamente.',
@@ -32972,6 +33077,16 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
         action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
         retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+    }),
+    'bugbot-exact-head-read-failed': Object.freeze({
+        impact: 'Bugbot no pudo resolver la PR mediante GitHub {operation} para el head exacto ({reason}; permiso requerido: {permission}).',
+        action: '{codeAction} Revisa la causa indicada y repite la ejecución sobre el mismo head. Si la causa es desconocida, consulta la referencia de correlación antes de reintentar.',
+        retainedState: 'Esta búsqueda fallida no acreditó un Review ni un Approval actuales. Se conservaron los intentos anteriores y los hallazgos existentes.',
+    }),
+    'branch-comparison-read-failed': Object.freeze({
+        impact: 'Branch Sync no pudo comparar las ramas gestionadas mediante GitHub {operation} ({reason}; permiso requerido: {permission}).',
+        action: 'Revisa el motivo y la referencia de correlación. Comprueba ambas referencias si falta un recurso y la credencial del workflow si se denegó el acceso. {codeAction}',
+        retainedState: 'Esta comparación no actualizó ninguna recomendación de rama. Se conservaron la issue y la PR; la ejecución fallida sigue fallida.',
     }),
     'execution-setup-pending-link-invalid': Object.freeze({
         impact: 'La preparación de la ejecución se detuvo porque el vínculo pendiente de la PR no es válido o no concuerda con el estado admitido de la issue o la rama.',
@@ -34215,6 +34330,8 @@ const copilot_command_validation_1 = __nccwpck_require__(4237);
 const closed_issue_reconciliation_1 = __nccwpck_require__(1565);
 const approval_evidence_diagnostic_1 = __nccwpck_require__(8205);
 const issue_description_read_diagnostic_1 = __nccwpck_require__(9824);
+const exact_head_read_diagnostic_1 = __nccwpck_require__(6086);
+const branch_comparison_read_diagnostic_1 = __nccwpck_require__(5058);
 const branch_sync_validation_1 = __nccwpck_require__(981);
 const verification_failure_1 = __nccwpck_require__(177);
 const branch_sync_catalog_diagnostic_1 = __nccwpck_require__(5677);
@@ -34251,10 +34368,20 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'sdd-draft-repository-path-invalid',
     'deployment-publication-context-missing',
     'native-candidate-preparation-unverified',
+    'deploy-dispatch-admission-blocked',
+    'deploy-dispatch-issue-not-started',
+    'deploy-dispatch-branch-preparation-blocked',
+    'deploy-dispatch-sdd-gate-unready',
+    'deploy-dispatch-sdd-unpublished',
+    'deploy-dispatch-branch-unmanaged',
+    'deploy-dispatch-link-unverified',
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
+    'guarded-review-human-required',
     'issue-description-read-failed',
+    'bugbot-exact-head-read-failed',
+    'branch-comparison-read-failed',
     'execution-setup-pending-link-invalid',
     'execution-setup-unclassified',
     'change-size-reconciliation-failed',
@@ -34310,8 +34437,8 @@ exports.APPLICATION_ERROR_METADATA = {
     },
     'provider.not-found': {
         kind: 'provider', retryable: false,
-        impact: 'A required provider resource was not found.',
-        action: 'Verify the target resource and retry the operation.',
+        impact: 'A required provider resource was not found or was not visible to this credential.',
+        action: 'Verify the target resource and credential access before retrying.',
         retainedState: PRESERVED_STATE,
     },
     'provider.conflict': {
@@ -34334,7 +34461,7 @@ exports.APPLICATION_ERROR_METADATA = {
     },
     'provider.contract-invalid': {
         kind: 'provider', retryable: false,
-        impact: 'The provider response could not be safely interpreted.',
+        impact: 'The provider request or response did not satisfy the supported contract.',
         action: 'Review the provider integration before retrying.',
         retainedState: PRESERVED_STATE,
     },
@@ -34403,6 +34530,24 @@ exports.APPLICATION_ERROR_METADATA = {
         impact: 'The workflow could not complete the requested operation.',
         action: 'Inspect the current state and retry the failed step.',
         retainedState: PRESERVED_STATE,
+    },
+    'workflow.guarded-review-gate-blocked': {
+        kind: 'workflow', retryable: false,
+        impact: 'The required Bugbot Review gate rejected the current PR revision.',
+        action: 'Inspect the guarded-review-gate reason in this job, correct the Review or writer failure, then run the complete PR workflow on the current head.',
+        retainedState: 'Existing reviews were retained; this gate result blocks merge until a valid new attempt succeeds.',
+    },
+    'workflow.actionable-findings': {
+        kind: 'workflow', retryable: false,
+        impact: 'Bugbot completed the review with unresolved actionable findings. This run is blocked by those findings.',
+        action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
+    'workflow.review-incomplete': {
+        kind: 'workflow', retryable: false,
+        impact: 'A complete Bugbot review could not be established while actionable findings remain. This run is blocked.',
+        action: 'Inspect review coverage and outcome, correct the incomplete evidence or findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
     },
     'workflow.deployment-presentation-failed': {
         kind: 'workflow', retryable: true,
@@ -34549,10 +34694,20 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'stored-configuration-invalid': Object.freeze(['issueNumber', 'expectedVersion']),
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'guarded-review-human-required': Object.freeze([]),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'bugbot-exact-head-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'execution-setup-pending-link-invalid': Object.freeze([]),
     'execution-setup-unclassified': Object.freeze([]),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
+    'deploy-dispatch-admission-blocked': Object.freeze([]),
+    'deploy-dispatch-issue-not-started': Object.freeze([]),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze([]),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze([]),
+    'deploy-dispatch-sdd-unpublished': Object.freeze([]),
+    'deploy-dispatch-branch-unmanaged': Object.freeze([]),
+    'deploy-dispatch-link-unverified': Object.freeze([]),
     'change-size-reconciliation-failed': Object.freeze(['operation', 'issueNumber', 'targetNumber', 'projectIndex', 'verifiedOperations', 'pendingProjectSizes', 'providerStatus', 'providerReference']),
     'issue-assignment-failed': Object.freeze(['targetNumber', 'desiredCount', 'stage', 'operation', 'providerStatus', 'assigneeRead', 'observedAssignees', 'confirmedAssignments', 'remainingAssignments', 'mutation']),
     'issue-assignment-count-invalid': Object.freeze([]),
@@ -34707,6 +34862,12 @@ function normalizeApplicationErrorRecovery(recovery) {
     }
     if (recovery.id === 'issue-description-read-failed' && !(0, issue_description_read_diagnostic_1.isIssueDescriptionReadDiagnostic)(variables)) {
         throw new TypeError('Issue description read diagnostic is invalid.');
+    }
+    if (recovery.id === 'bugbot-exact-head-read-failed' && !(0, exact_head_read_diagnostic_1.isBugbotExactHeadReadDiagnostic)(variables)) {
+        throw new TypeError('Bugbot exact-head read diagnostic is invalid.');
+    }
+    if (recovery.id === 'branch-comparison-read-failed' && !(0, branch_comparison_read_diagnostic_1.isBranchComparisonReadDiagnostic)(variables)) {
+        throw new TypeError('Branch comparison read diagnostic is invalid.');
     }
     if (recovery.id === 'progress-assessment-capacity-exceeded'
         && (!(0, progress_response_diagnostic_2.isProgressResponseDiagnosticFacts)(variables) || variables.phase !== 'assessment' || variables.reason !== 'assessment-text-limit')) {
@@ -35286,9 +35447,9 @@ function invalid() {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.isGithubAlreadyExists = exports.isGithubPermissionDenied = exports.isGithubRateLimited = exports.isGithubNotFound = exports.getGithubErrorStatus = void 0;
-exports.githubIssueDescriptionReadReason = githubIssueDescriptionReadReason;
-exports.githubReadErrorCode = githubReadErrorCode;
+exports.isGithubAlreadyExists = exports.isGithubPermissionDenied = exports.isGithubRateLimited = exports.githubReadErrorCode = exports.githubIssueDescriptionReadReason = exports.isGithubNotFound = exports.getGithubErrorStatus = void 0;
+exports.githubReadFailureReason = githubReadFailureReason;
+exports.githubApiErrorCode = githubApiErrorCode;
 const getGithubErrorStatus = (error) => {
     if (typeof error !== "object" || error === null)
         return undefined;
@@ -35299,7 +35460,7 @@ exports.getGithubErrorStatus = getGithubErrorStatus;
 const isGithubNotFound = (error) => (0, exports.getGithubErrorStatus)(error) === 404;
 exports.isGithubNotFound = isGithubNotFound;
 /** Reduces an untrusted description-read exception to an HTTP status or allowlisted transport cause. */
-function githubIssueDescriptionReadReason(error) {
+function githubReadFailureReason(error) {
     const status = (0, exports.getGithubErrorStatus)(error);
     if (status !== undefined && Number.isSafeInteger(status) && status >= 100 && status <= 599) {
         return `http-${status}`;
@@ -35315,8 +35476,10 @@ function githubIssueDescriptionReadReason(error) {
         return 'transport-refused';
     return 'no-http-status';
 }
-/** Maps failed metadata reads without copying untrusted provider text. */
-function githubReadErrorCode(error) {
+/** Compatibility alias for the existing issue-description adapter. */
+exports.githubIssueDescriptionReadReason = githubReadFailureReason;
+/** Classifies failed GitHub API calls without copying untrusted provider text. */
+function githubApiErrorCode(error) {
     const status = (0, exports.getGithubErrorStatus)(error);
     if (status === 401)
         return 'authorization.credential-invalid';
@@ -35332,6 +35495,8 @@ function githubReadErrorCode(error) {
         return 'provider.contract-invalid';
     return 'provider.unavailable';
 }
+/** Compatibility name for existing metadata-read adapters. */
+exports.githubReadErrorCode = githubApiErrorCode;
 const isGithubRateLimited = (error) => {
     const status = (0, exports.getGithubErrorStatus)(error);
     if (status === 429)
@@ -35539,6 +35704,26 @@ exports.APPROVAL_EVIDENCE_REASONS = Object.freeze([
 
 /***/ }),
 
+/***/ 5058:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isBranchComparisonReadDiagnostic = isBranchComparisonReadDiagnostic;
+const github_read_failure_reason_1 = __nccwpck_require__(1344);
+function isBranchComparisonReadDiagnostic(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return false;
+    const facts = value;
+    return facts.operation === 'repos.compareCommits'
+        && facts.permission === 'contents-read'
+        && (0, github_read_failure_reason_1.isGithubReadFailureReason)(facts.reason);
+}
+
+
+/***/ }),
+
 /***/ 5677:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -35729,6 +35914,26 @@ exports.BRANCH_SYNC_VALIDATION_CODES = Object.freeze([
 ]);
 function admittedBranchSyncValidationCode(value) {
     return exports.BRANCH_SYNC_VALIDATION_CODES.find(code => code === value) ?? 'unclassified';
+}
+
+
+/***/ }),
+
+/***/ 6086:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isBugbotExactHeadReadDiagnostic = isBugbotExactHeadReadDiagnostic;
+const github_read_failure_reason_1 = __nccwpck_require__(1344);
+function isBugbotExactHeadReadDiagnostic(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return false;
+    const facts = value;
+    return facts.operation === 'pulls.list'
+        && facts.permission === 'pull-requests-read'
+        && (0, github_read_failure_reason_1.isGithubReadFailureReason)(facts.reason);
 }
 
 
@@ -36662,6 +36867,43 @@ function isRecord(value) {
 
 /***/ }),
 
+/***/ 1344:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isGithubReadFailureReason = isGithubReadFailureReason;
+function isGithubReadFailureReason(value) {
+    return typeof value === 'string'
+        && (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status'].includes(value)
+            || /^http-[1-5]\d\d$/u.test(value));
+}
+
+
+/***/ }),
+
+/***/ 4403:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.githubUsersMatch = githubUsersMatch;
+exports.isValidGithubLogin = isValidGithubLogin;
+function githubUsersMatch(left, right) {
+    const normalizedLeft = left.trim().toLocaleLowerCase('en-US');
+    const normalizedRight = right.trim().toLocaleLowerCase('en-US');
+    return normalizedLeft.length > 0 && normalizedLeft === normalizedRight;
+}
+/** GitHub user login accepted by the guarded workflow's identity lookup. */
+function isValidGithubLogin(value) {
+    return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.exec(value)?.[0] === value;
+}
+
+
+/***/ }),
+
 /***/ 7001:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -36772,24 +37014,20 @@ function validCount(value) {
 /***/ }),
 
 /***/ 9824:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isIssueDescriptionReadDiagnostic = isIssueDescriptionReadDiagnostic;
+const github_read_failure_reason_1 = __nccwpck_require__(1344);
 function isIssueDescriptionReadDiagnostic(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         return false;
     const facts = value;
     if (facts.operation !== 'issues.get' || facts.permission !== 'issues-read')
         return false;
-    if (typeof facts.reason !== 'string')
-        return false;
-    if (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status']
-        .includes(facts.reason))
-        return true;
-    return /^http-[1-5]\d\d$/u.test(facts.reason);
+    return (0, github_read_failure_reason_1.isGithubReadFailureReason)(facts.reason);
 }
 
 
@@ -37269,14 +37507,18 @@ function optionalLocale(value) {
 /***/ }),
 
 /***/ 5914:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.buildManagedPullRequestMarker = buildManagedPullRequestMarker;
 exports.parseManagedPullRequestMarker = parseManagedPullRequestMarker;
+exports.classifyManagedPullRequestMarker = classifyManagedPullRequestMarker;
 exports.isSafeOperationId = isSafeOperationId;
+exports.isManagedPullRequestOwnedByOperation = isManagedPullRequestOwnedByOperation;
+exports.matchesManagedPullRequestNativeSource = matchesManagedPullRequestNativeSource;
+const github_user_policy_1 = __nccwpck_require__(4403);
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
 function buildManagedPullRequestMarker(identity) {
     if (!isSafeOperationId(identity.operationId) || !Number.isSafeInteger(identity.issue) || identity.issue < 1) {
@@ -37293,8 +37535,53 @@ function parseManagedPullRequestMarker(body) {
         return undefined;
     return { operationId: match[1], phase: match[2], issue };
 }
+/** Fail closed when a deployment marker is malformed or repeated in a PR body. */
+function classifyManagedPullRequestMarker(body) {
+    const markerCount = (body ?? "").match(/<!--\s*copilot-deployment(?=\s|-->|$)/giu)?.length ?? 0;
+    if (markerCount === 0)
+        return { kind: "absent" };
+    if (markerCount !== 1)
+        return { kind: "invalid" };
+    const identity = parseManagedPullRequestMarker(body);
+    return identity ? { kind: "valid", identity } : { kind: "invalid" };
+}
 function isSafeOperationId(value) {
     return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);
+}
+/** A marker is only a claim; the current durable operation must record this exact PR. */
+function isManagedPullRequestOwnedByOperation(marker, pullRequestNumber, operation) {
+    if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber < 1
+        || marker.issue === pullRequestNumber || marker.operationId !== operation.operationId)
+        return false;
+    if (marker.phase === 'promotion')
+        return operation.promotionPullRequest === pullRequestNumber;
+    return operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber).length === 1;
+}
+/** An editable launcher snapshot cannot by itself attest who created the PR. */
+function matchesManagedPullRequestNativeSource(marker, pullRequestNumber, operation, source) {
+    if (!(0, github_user_policy_1.githubUsersMatch)(source.authorLogin ?? '', source.botLogin ?? '')
+        || !source.repository || source.headRepository.toLowerCase() !== source.repository.toLowerCase())
+        return false;
+    if (marker.phase === 'promotion') {
+        // The branch was frozen in the durable operation. Current tree settings
+        // may change while this managed PR is in flight.
+        const versionSuffix = `/${operation.version}`;
+        return operation.promotionPullRequest === pullRequestNumber
+            && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch
+            && operation.sourceBranch.length > versionSuffix.length
+            && operation.sourceBranch.endsWith(versionSuffix)
+            && Boolean(source.headSha) && source.headSha.toLowerCase() === operation.sourceSha.toLowerCase();
+    }
+    const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
+    if (targets.length !== 1)
+        return false;
+    const target = targets[0];
+    const expectedHeadSha = target.syncBranch ? target.syncSha : target.sourceSha;
+    if (!expectedHeadSha || !source.headSha)
+        return false;
+    return source.headRef === (target.syncBranch ?? target.sourceBranch)
+        && source.baseRef === target.targetBranch
+        && source.headSha.toLowerCase() === expectedHeadSha.toLowerCase();
 }
 
 

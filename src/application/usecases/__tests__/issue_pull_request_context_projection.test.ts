@@ -82,6 +82,17 @@ function pullRequestSource() {
 }
 
 describe('P2-E issue and pull-request context projections', () => {
+  it('passes the authenticated automation login to description ownership without exposing its token', () => {
+    const source = { ...pullRequestSource(), tokenUser: 'vypbot' };
+    const context = projectPullRequestDescriptionContext(source);
+    expect(context.botLogin).toBe('vypbot');
+    expect(JSON.stringify(context)).not.toContain('secret-value');
+    expect(projectPullRequestDescriptionContext(pullRequestSource()).botLogin).toBeUndefined();
+  });
+  it('projects configured release and hotfix branch trees for deployment PR provenance', () => {
+    const source = { ...pullRequestSource(), branches: { defaultBranch: 'main', releaseTree: 'ship', hotfixTree: 'patch' } };
+    expect(projectPullRequestDescriptionContext(source).deploymentBranchTrees).toEqual({ release: 'ship', hotfix: 'patch' });
+  });
   it('uses the native base instead of an unverified stale PR parent', () => {
     const source = { ...pullRequestSource(), currentConfiguration: { parentBranch: 'main' } };
     expect(projectLinkPullRequestIssueContext(source).originalBaseBranch).toBe('develop');
@@ -179,6 +190,10 @@ describe('P2-E issue and pull-request context projections', () => {
       body: 'Human\n\nResolves #42\n\n<!-- copilot:pr-issue-link:v1;pr=84;issue=42;base=develop;state=pending -->' } };
     expect(projectPullRequestWorkflowStepContexts(pending).linkIssue).toMatchObject({ originalBaseBranch: 'develop',
       expectedHeadSha: 'a'.repeat(40), expectedHeadRepository: 'owner/repo', expectedHeadRef: source.pullRequest.head });
+    expect(projectLinkPullRequestIssueContext({ ...source, tokenUser: 'vypbot',
+      branches: { ...source.branches, releaseTree: 'release', hotfixTree: 'hotfix' } })).toMatchObject({
+      botLogin: 'vypbot', deploymentBranchTrees: { release: 'release', hotfix: 'hotfix' },
+    });
     expect(projectPullRequestDescriptionContext(pending).pullRequest.baseBranch).toBe('develop');
     expect(projectPullRequestWorkflowStepContexts({ ...source, pullRequestParentBranch: 'release/2.0', currentConfiguration: { parentBranch: 'release/2.0' } }).linkIssue.originalBaseBranch).toBe('release/2.0');
     expect(contexts.syncLabels.sizeLabels).toEqual(['size: S', 'size: M']);

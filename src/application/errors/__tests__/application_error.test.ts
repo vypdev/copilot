@@ -21,6 +21,17 @@ describe('ApplicationError', () => {
         })).toThrow(TypeError);
     });
     it.each([
+        { operation: 'pulls.get', reason: 'http-503', permission: 'pull-requests-read' },
+        { operation: 'pulls.list', reason: 'http-503;PRIVATE', permission: 'pull-requests-read' },
+        { operation: 'pulls.list', reason: 'http-999', permission: 'pull-requests-read' },
+        { operation: 'pulls.list', reason: 'http-503', permission: 'contents-write' },
+        { operation: 'pulls.list', reason: 'http-503', permission: 'pull-requests-read', body: 'PRIVATE' },
+    ])('rejects forged exact-head recovery facts %#', variables => {
+        expect(() => new ApplicationError('provider.unavailable', 'Safe.', {
+            recovery: { id: 'bugbot-exact-head-read-failed', variables } as never,
+        })).toThrow(TypeError);
+    });
+    it.each([
         { phase: 'PRIVATE', profile: 'legacy-evidence', field: 'workflows', capabilityNumber: 1, abort: 'completed' },
         { phase: 'profile-compatibility', profile: 'legacy-evidence', field: 'workflows', capabilityNumber: 1, abort: 'PRIVATE' },
         { phase: 'profile-compatibility', profile: 'legacy-evidence', field: 'workflows', capabilityNumber: 1, abort: 'completed', secret: 'PRIVATE' },
@@ -50,7 +61,7 @@ describe('ApplicationError', () => {
     it('exposes the closed semantic contract for every error code', () => {
         const codes = Object.keys(APPLICATION_ERROR_METADATA) as ApplicationErrorCode[];
 
-        expect(codes).toHaveLength(31);
+        expect(codes).toHaveLength(34);
         for (const code of codes) {
             const error = new ApplicationError(code, 'Safe public message.', { correlationId: CORRELATION_ID });
             expect(error).toMatchObject({
@@ -64,6 +75,21 @@ describe('ApplicationError', () => {
             expect(error.action).not.toBe('');
             expect(error.retainedState).not.toBe('');
         }
+    });
+
+    it('classifies a completed review with actionable findings as a nonretryable result', () => {
+        const error = new ApplicationError('workflow.actionable-findings', 'Safe result.', { correlationId: CORRELATION_ID });
+        expect(error).toMatchObject({ kind: 'workflow', retryable: false });
+        expect(error.impact).toContain('completed the review');
+        expect(error.action).toContain('correct or resolve the findings');
+        expect(error.action).not.toContain('retry the failed step');
+    });
+
+    it('does not claim a complete review when actionable findings have incomplete outcome evidence', () => {
+        const error = new ApplicationError('workflow.review-incomplete', 'Safe result.', { correlationId: CORRELATION_ID });
+        expect(error).toMatchObject({ kind: 'workflow', retryable: false });
+        expect(error.impact).toContain('could not be established');
+        expect(error.action).toContain('review coverage and outcome');
     });
 
     it('explains presentation backlog without claiming the provider is down', () => {
@@ -144,7 +170,9 @@ describe('ApplicationError', () => {
         { id: 'inactivity-explanation-failed', variables: { issueNumber: 0 } },
         { id: 'pull-request-link-restored', variables: { unexpected: 'value' } },
         { id: 'execution-setup-unclassified', variables: { detail: 'PRIVATE-UNTRUSTED-SETUP-DETAIL' } },
+
         { id: 'execution-setup-pending-link-invalid', variables: { detail: 'PRIVATE-UNTRUSTED-SETUP-DETAIL' } },
+
         { id: 'not-supported', variables: {} },
         { id: 'branch-sync-agent-disabled', variables: { command: '/copilot implement delete files' } },
         { id: 'branch-sync-fixer-unavailable', variables: { command: '/copilot sync-branch --from attacker' } },

@@ -24,7 +24,7 @@ describe('approval configuration to guided bot PAT link', () => {
         ['recommend', 'preserved-organization'], ['guarded', 'preserved-organization'],
         ['recommend', 'repository-shadow'], ['off', 'organization-override'],
     ] as const;
-    it.each(cases)('prefills only the required Variables read scopes for %s with %s storage', (mode, storage) => {
+    it.each(cases)('prefills repository and fallback organization Variables reads for %s with %s storage', (mode, storage) => {
         const configuration = disabledRuntimeConfiguration();
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode };
         const remote = { ...organization };
@@ -42,8 +42,7 @@ describe('approval configuration to guided bot PAT link', () => {
             requirements: buildWorkflowPatPermissionRequirements(configuration, remote),
         }));
         expect(url.searchParams.getAll('actions_variables')).toEqual(mode === 'off' ? [] : ['read']);
-        const needsOrganization = mode !== 'off' && (storage === 'organization-override' || storage === 'preserved-organization');
-        expect(url.searchParams.getAll('organization_actions_variables')).toEqual(needsOrganization ? ['read'] : []);
+        expect(url.searchParams.getAll('organization_actions_variables')).toEqual(mode === 'off' ? [] : ['read']);
         expect(url.searchParams.get('secrets')).toBeNull();
         expect(url.searchParams.get('organization_secrets')).toBeNull();
         expect(url.searchParams.get('name')).toBe('Copilot bot copilot');
@@ -324,6 +323,8 @@ describe('setup token permission policy', () => {
 
     it('keeps only Actions read for queue safety without a dispatch capability', () => {
         const configuration = createDefaultSetupConfiguration();
+        configuration.features.issueComments = false;
+        configuration.features.pullRequestComments = false;
         configuration.features.release = false;
         configuration.features.hotfix = false;
         configuration.issueWorkflows.enabled = ['help'];
@@ -347,9 +348,9 @@ describe('setup token permission policy', () => {
 
     it.each([
         ['managed issues', 'issues', ['Metadata', 'Actions', 'Contents', 'Issues']],
-        ['issue comments', 'issueComments', ['Metadata', 'Actions', 'Contents', 'Issues', 'Pull requests']],
+        ['issue comments', 'issueComments', ['Metadata', 'Actions', 'Contents', 'Issues', 'Pull requests', 'Administration', 'Variables']],
         ['pull requests', 'pullRequests', ['Metadata', 'Actions', 'Contents', 'Pull requests']],
-        ['PR comments', 'pullRequestComments', ['Metadata', 'Actions', 'Contents', 'Pull requests']],
+        ['PR comments', 'pullRequestComments', ['Metadata', 'Actions', 'Contents', 'Pull requests', 'Administration', 'Variables']],
         ['commit progress and Bugbot', 'commits', ['Metadata', 'Actions', 'Contents', 'Issues', 'Pull requests']],
         ['release dispatch', 'release', ['Metadata', 'Actions', 'Contents', 'Issues', 'Pull requests', 'Administration']],
         ['inactive issue closure', 'inactiveIssueClosure', ['Metadata', 'Actions', 'Contents', 'Issues']],
@@ -360,7 +361,7 @@ describe('setup token permission policy', () => {
         const requirements = buildWorkflowPatPermissionRequirements(configuration);
         expect(requirements.map(item => item.permission)).toEqual(expected);
         expect(requirements.find(item => item.permission === 'Actions')?.level)
-            .toBe(feature === 'release' ? 'write' : 'read');
+            .toBe(['release', 'issueComments', 'pullRequestComments'].includes(feature) ? 'write' : 'read');
     });
 
     it('does not require Contents write for issue automation with managed branches disabled', () => {
@@ -383,9 +384,27 @@ describe('setup token permission policy', () => {
             expect(requirements).toEqual(expect.arrayContaining([
                 expect.objectContaining({ permission: 'Contents', level: 'write' }),
             ]));
-            expect(requirements.find(item => item.permission === 'Actions')?.level).toBe('read');
+            expect(requirements.find(item => item.permission === 'Actions')?.level).toBe('write');
         },
     );
+
+    it.each(['issueComments', 'pullRequestComments'] as const)(
+        'requires organization Variables read for %s policy fallback with repository storage and approval off', feature => {
+            const configuration = disabledRuntimeConfiguration();
+            configuration.features[feature] = true;
+            configuration.storage.variables.defaultScope = 'repository';
+            const requirements = buildWorkflowPatPermissionRequirements(configuration, organization);
+            expect(requirements).toEqual(expect.arrayContaining([
+                expect.objectContaining({ scope: 'repository', permission: 'Variables', level: 'read' }),
+                expect.objectContaining({ scope: 'organization', permission: 'Variables', level: 'read' }),
+            ]));
+        },
+    );
+
+    it('does not request Variables reads when no approval or comment route is installed', () => {
+        const requirements = buildWorkflowPatPermissionRequirements(disabledRuntimeConfiguration(), organization);
+        expect(requirements.some(item => item.permission === 'Variables')).toBe(false);
+    });
 
     it('retains shared write grants when one of several consuming routes is disabled', () => {
         const configuration = disabledRuntimeConfiguration();
@@ -393,7 +412,7 @@ describe('setup token permission policy', () => {
         configuration.features.pullRequestComments = true;
         configuration.features.issueComments = false;
         expect(buildWorkflowPatPermissionRequirements(configuration).map(item => item.permission)).toEqual([
-            'Metadata', 'Actions', 'Contents', 'Pull requests',
+            'Metadata', 'Actions', 'Contents', 'Pull requests', 'Administration', 'Variables',
         ]);
     });
 
@@ -402,9 +421,32 @@ describe('setup token permission policy', () => {
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode };
         const requirements = buildWorkflowPatPermissionRequirements(configuration);
         expect(requirements.map(item => item.permission)).toEqual([
-            'Metadata', 'Actions', 'Contents', 'Pull requests', 'Administration', 'Checks', 'Variables',
+            'Metadata', 'Actions', 'Contents', 'Pull requests', 'Administration', 'Variables',
         ]);
         expect(requirements.filter(item => item.level === 'write').map(item => item.permission)).toEqual(['Pull requests']);
+    });
+
+    it('requires Actions write for either PR comment route even before guarded mode is enabled', () => {
+        const configuration = disabledRuntimeConfiguration();
+        configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'guarded' };
+        configuration.features.pullRequestComments = true;
+        const actions = () => buildWorkflowPatPermissionRequirements(configuration)
+            .find(item => item.permission === 'Actions')?.level;
+        expect(actions()).toBe('write');
+        configuration.features.pullRequestComments = false;
+        expect(actions()).toBe('read');
+        configuration.features.issueComments = true;
+        expect(actions()).toBe('write');
+        configuration.features.issueComments = false;
+        expect(actions()).toBe('read');
+        configuration.features.pullRequestComments = true;
+        configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'recommend' };
+        expect(actions()).toBe('write');
+        configuration.features.pullRequestComments = false;
+        configuration.features.issueComments = true;
+        expect(actions()).toBe('write');
+        configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'off' };
+        expect(actions()).toBe('write');
     });
 
     it('adds Administration read for release or hotfix automation', () => {
@@ -429,15 +471,18 @@ describe('setup token permission policy', () => {
         issueConfiguration.features.hotfix = false;
         issueConfiguration.issueWorkflows.enabled = ['hotfix'];
         issueConfiguration.pullRequestApproval = { ...issueConfiguration.pullRequestApproval, mode: 'off' };
+        issueConfiguration.features.issueComments = false;
+        issueConfiguration.features.pullRequestComments = false;
         expect(buildWorkflowPatPermissionRequirements(issueConfiguration)
             .some(item => item.permission === 'Administration')).toBe(false);
     });
 
-    it.each(['guarded', 'recommend'] as const)('adds Checks and Variables read for %s assessment', mode => {
+    it.each(['guarded', 'recommend'] as const)('requires workflow PAT Variables read without a workflow PAT Checks grant for %s assessment', mode => {
         const configuration = createDefaultSetupConfiguration();
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode };
         const permissions = buildWorkflowPatPermissionRequirements(configuration).map(item => `${item.permission}:${item.level}`);
-        expect(permissions).toEqual(expect.arrayContaining(['Checks:read', 'Variables:read']));
+        expect(permissions).toEqual(expect.arrayContaining(['Variables:read']));
+        expect(permissions).not.toContain('Checks:read');
     });
 
     it.each(['guarded', 'recommend'] as const)('adds %s organization permissions only for selected organization capabilities', mode => {
@@ -553,6 +598,23 @@ describe('setup token permission policy', () => {
             expect.objectContaining({ scope: 'organization', permission: 'Variables', level: 'read' }),
         ]));
     });
+
+    it.each(['issueComments', 'pullRequestComments'] as const)(
+        'requires live policy and rules reads for %s even when setup approval is off', feature => {
+            const configuration = disabledRuntimeConfiguration();
+            configuration.features[feature] = true;
+            configuration.storage.variables.defaultScope = 'repository';
+            configuration.storage.variables.overrides.PR_APPROVAL_POLICY = 'organization';
+            const requirements = buildWorkflowPatPermissionRequirements(configuration, organization);
+            expect(requirements).toEqual(expect.arrayContaining([
+                expect.objectContaining({ scope: 'repository', permission: 'Actions', level: 'write' }),
+                expect.objectContaining({ scope: 'repository', permission: 'Administration', level: 'read' }),
+                expect.objectContaining({ scope: 'repository', permission: 'Variables', level: 'read' }),
+                expect.objectContaining({ scope: 'organization', permission: 'Variables', level: 'read' }),
+            ]));
+            expect(requirements.some(item => item.permission === 'Checks')).toBe(false);
+        },
+    );
 
     it.each(['guarded', 'recommend'] as const)('uses the preserved organization scope of an existing %s assessment variable', mode => {
         const configuration = createDefaultSetupConfiguration();

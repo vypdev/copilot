@@ -293,10 +293,15 @@ for initial inspection are required; later write and organization permissions
 state the feature/storage condition that makes them applicable. The workflow-PAT
 table is calculated from the final setup configuration, so guarded approval,
 release/hotfix, organization issue types, Projects, and organization Variables
-appear only when selected. That calculation uses the effective remote scope,
-including a preserved organization-level `PR_APPROVAL_POLICY`; leaving an
-existing organization Variable in place therefore still requires organization
-Variables read access for the workflow PAT.
+appear when their runtime routes need them. For an organization repository,
+approval assessment and issue or PR comment review require **both** repository and
+organization Actions Variables read on the workflow PAT, even when setup stores
+`PR_APPROVAL_POLICY` in the repository. Runtime falls back to the organization
+Variable if the repository Variable is absent or later removed. If that read is
+unavailable, assessment fails closed with `policy-unavailable`; a repository
+Variable that currently shadows the organization Variable does not remove this
+fallback permission requirement. User-owned repositories and installations with
+neither assessment nor comment review do not need organization Variables read.
 
 The repository Contents read check uses the read-only commit-list endpoint. A
 documented empty-repository response is accepted as proof only after repository
@@ -476,21 +481,21 @@ For comment-driven assistance, read-only commands are available to anyone who ca
     instead: Metadata read is the only unconditional grant. For example, a
     repository using only PR review needs Pull requests write, Contents read
     for repository/commit inspection, and Actions read for the previous-run
-    queue check; release/hotfix dispatch upgrades Actions to write, and
+    queue check; release/hotfix dispatch and enabled PR comment review routes upgrade Actions to write, and
     file-editing routes or managed branches add Contents write. An issue
     workflow that remains selected while the issue route is disabled does not
     grant runtime authority.
 
     For the default installation, set these permissions for the repository:
 
-    - **Actions**: Read-only for the previous-run queue check when any runtime route is enabled; read and write for release/hotfix dispatch
-    - **Administration**: Read-only when release/hotfix orchestration or PR approval assessment (`recommend` or `guarded`) is enabled, so runtime can inspect classic branch protection alongside effective rulesets.
-    - **Checks**: Read-only when PR approval assessment (`recommend` or `guarded`) is enabled, to verify current-head check runs and their producer App IDs. For ordinary pull-request automation, Checks is not required on the PAT: the supplied workflow grants job-local `checks: write` to its short-lived `GITHUB_TOKEN` for its own Check Run.
+    - **Actions**: Read-only for the previous-run queue check when any runtime route is enabled; read and write for release/hotfix dispatch or either PR comment review route. A comment can rerun the trusted required PR workflow if guarded approval is enabled later, even when setup currently selects `off` or `recommend`.
+    - **Administration**: Read-only when release/hotfix orchestration, PR approval assessment, or either PR comment review route is enabled. A comment route can activate guarded approval from the live organization policy even when setup currently selects `off`; its approval observer may inspect classic branch protection. Comment Review also reads effective branch rules with the Metadata grant below.
+    - **Checks**: Not requested on the workflow PAT. Approval assessment and guarded `/copilot recheck` read native Check identities with the job-local `GITHUB_TOKEN`; the supplied workflows grant that token `checks: write` for their own Check Runs. GitHub does not admit fine-grained PATs for the Check Runs list endpoint. If the job token is unavailable, the guarded recheck stops with `check-token-unavailable` before rerunning anything.
     - **Contents**: Read for enabled runtime routes; read and write for managed issue branches, file-editing comment routes, or release/hotfix operations
     - **Issues**: Read and write for issue automation, issue comments, commit-driven issue progress, inactive issue closure, or release/hotfix lifecycle
-    - **Metadata**: Read-only
+    - **Metadata**: Read-only, including effective branch-rule reads before comment Review routing
     - **Pull requests**: Read and write for PR automation/comments, commit-driven Bugbot review, issue-comment autofix, PR approval assessment cards (`recommend` or `guarded`), or release/hotfix promotion; native approval remains limited to `guarded` mode
-    - **Variables**: Read-only when PR approval assessment is enabled in `recommend` or `guarded` mode, to load `PR_APPROVAL_POLICY`. If setup creates, selects, or preserves an organization-level Variable, grant the corresponding organization Variables read permission as well.
+    - **Variables**: Read-only when PR approval assessment or either PR comment review route is enabled, to load the effective `PR_APPROVAL_POLICY` before dispatch. In an organization repository, grant organization Variables read for either route even when the current policy is repository-scoped: runtime may need the fallback after a repository 404.
 
     Workflow installation and Secret/Variable administration belong to the separate setup PAT. The runtime matrix does not request Administration write, Secrets, Variables write, Webhooks, or Workflows. Some disposable audit operations need extra prerequisites: opening a draft PR needs a temporary changed branch (Contents write), the setup PAT needs Workflows write to prepare an Actions override, deleting a temporary Issue needs repository administration/organization enablement, and creating or deleting an organization Project may require a stronger organization role than updating an existing item. A runtime grant alone cannot satisfy these prerequisites. Inspect the failed phase; setup blocks rather than treating an incomplete transaction as verified or silently adding broad permissions.
 
@@ -500,7 +505,7 @@ For comment-driven assistance, read-only commands are available to anyone who ca
     - **Members**: Read-only only when a capability performs a membership lookup: automatic issue/PR assignees, automatic PR reviewers, release/hotfix issue authorization, or `ai-members-only` on an enabled issue, pull-request, commit, or comment route or on an independently available agent-backed single action. Enabling ordinary issue/PR comment automation alone does not require this grant. Setup also omits it when assignment/reviewer counts are zero and no other membership-consuming route is active.
     - **Projects**: Read and write only for the selected organization projects
 
-    The runtime PAT does not need organization Secrets, Variables write, Custom repository roles, or Self-hosted runners administration. Organization Variables read is needed only when the approval policy is supplied at organization scope.
+    The runtime PAT does not need organization Secrets, Variables write, Custom repository roles, or Self-hosted runners administration. Organization Variables read is needed when approval assessment or either PR comment Review route is enabled, regardless of the current policy storage scope.
 
     Release and hotfix promotion/reconciliation PRs must still use this PAT (or
     an explicitly designed GitHub App token), rather than `GITHUB_TOKEN`, because

@@ -25,6 +25,26 @@ A PAT-authored sync push is observed too, so a chain such as `develop → featur
 
 Notice prose uses the issue locale inherited from the repository locale unless `issues-locale` overrides it. Commands, branch names, comparison URLs, markers, and machine-readable state remain unchanged in every language.
 
+### If the comparison cannot be read
+
+Branch Sync stops before changing the current recommendation. Its failed job
+reports `repos.compareCommits`, a bounded reason such as `http-404` or
+`transport-timeout`, the `contents-read` permission requirement, and a
+correlation reference. A 404 does not by itself prove that the branch is gone:
+check both configured refs and the credential used by that workflow. For a
+401/403, inspect that credential's access; for a rate limit or transport
+failure, retry only after the provider condition clears. An unknown cause is
+not marked safe to retry automatically. Do not treat an absent comparison as
+"aligned" or close the existing status card.
+
+The optional `Copilot / Verification` Check publication is a separate step.
+A denied Check write does not establish why comparison failed and must not
+replace its diagnostic. This ordinary-branch workflow keeps its read-only
+`GITHUB_TOKEN` permission; inspect the run's bounded result without granting
+Check writes to code from the pushed branch. The credential-health workflow
+checks authentication and repository metadata, but does not test the compare
+endpoint or prove which refs the observer used.
+
 ## Relationship ownership and historical notice recovery
 
 A configured `parentBranch` and `workingBranch` identify the issue's current
@@ -321,14 +341,28 @@ The synchronization report confirms its configured verification commands and
 published merge commit. Review, issue progress, CI and Codecov remain separate
 results that must refer to the current PR head and target base before merge.
 
-If the repository's bot-actor admission rule skips Commit or PR analysis for the
-synchronization push, a skipped run does not certify those results. On the PR,
-`/copilot recheck` requests a read-only Bugbot review of the current revision; it
-does not calculate issue progress or replace CI and coverage checks. Progress
-assessment runs on the next ordinary contributor push or an explicitly
-configured `check_progress_action` single action. Inspect each applicable
-current-head result, including unresolved findings and any human approval gate;
-a clean synchronization is not merge approval.
+If the installed bot-actor admission rule skips Commit or PR analysis for the
+synchronization push, that skipped run certifies none of those results. On a PR
+outside the guarded required-workflow target, `/copilot recheck` can run an
+ordinary read-only, same-head Bugbot Review from the trusted default-branch
+comment workflow. Inspect its producer, writer acknowledgment and exact
+current-head Review Check. For a guarded target, `/copilot recheck` verifies the
+protected required-workflow rule and source; only then does it request a
+complete required PR workflow attempt. Its dispatch receipt is not a passing
+Review or writer acknowledgment. The reply distinguishes an accepted dispatch,
+an observed pending gate and a terminal successful gate on that exact attempt;
+only the last reports a passing `Copilot / Guarded Merge Gate`. Inspect the
+attempt's Review Check, writer acknowledgment, current head/base and gate
+before merge. A later comment Review
+cannot turn an earlier failed guarded gate green, and the failed attempt
+remains visible.
+
+Neither route calculates issue progress or replaces independent CI and coverage
+checks. Progress assessment runs on the next ordinary contributor push or an
+explicitly configured `check_progress_action` single action. Inspect each
+applicable current-head and target-base result, including unresolved findings
+and any human approval requirement; a clean synchronization is not merge
+approval.
 
 Progress assessment separates human acceptance text from a recognized persisted
 recommendation-state block. The full original issue body still controls input

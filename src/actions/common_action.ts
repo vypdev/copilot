@@ -36,9 +36,12 @@ import {
     waitForPreviousWorkflowRuns,
 } from './main_run_lifecycle';
 import { decideIssueWorkflowRuntime } from '../domain/issue_workflow_runtime_policy';
+
 import { ApplicationError } from '../application/errors/application_error';
 import { classifySetupExecutionFailure } from '../application/errors/setup_execution_failure';
+
 import { ISSUE_START_LABEL } from '../domain/issue_start_policy';
+import { blockedDeployDispatchResult } from '../application/usecases/issue_workflow';
 
 export type PrepareExecutionRuntime = (execution: Execution) => Promise<void> | void;
 
@@ -83,7 +86,9 @@ export async function mainRun(
     try {
         applySetupExecutionResult(execution, await setupExecution.invoke(projectSetupExecutionContext(execution)));
     } catch (cause: unknown) {
+
         throw classifySetupExecutionFailure(cause);
+
     }
     clearAccumulatedLogs();
 
@@ -109,10 +114,22 @@ export async function mainRun(
         hasManagedState: hasManagedIssueWorkflowState(execution),
         hasDurableOperation: execution.previousConfiguration?.deploymentOrchestration !== undefined,
     });
-    execution.issueWorkflowRuntimeMode = runtimeDecision.mode;
     if (runtimeDecision.mode === 'noop' || runtimeDecision.mode === 'block') {
-        return [issueWorkflowAdmissionResult(runtimeDecision.mode, runtimeDecision.message, execution.currentIssueWorkflowAdmission)];
+        const blockedDeploy = execution.isIssue && execution.eventName === 'issues'
+            ? blockedDeployDispatchResult({
+                issue: execution.issue,
+                deployLabel: execution.labels.deploy,
+                release: execution.release,
+                hotfix: execution.hotfix,
+                admission: execution.currentIssueWorkflowAdmission,
+            }, 'DeployAddedUseCase', 'admission')
+            : undefined;
+        execution.issueWorkflowRuntimeMode = blockedDeploy ? 'block' : runtimeDecision.mode;
+        const admissionResult = issueWorkflowAdmissionResult(execution.issueWorkflowRuntimeMode,
+            runtimeDecision.message, execution.currentIssueWorkflowAdmission);
+        return blockedDeploy ? [admissionResult, blockedDeploy] : [admissionResult];
     }
+    execution.issueWorkflowRuntimeMode = runtimeDecision.mode;
     await prepareRuntime?.(execution);
 
     const routeHandlers = reviewProgress || statusCard

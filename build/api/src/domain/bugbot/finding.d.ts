@@ -46,10 +46,20 @@ export interface ExistingPullRequestFindingInfo {
     semanticFingerprint?: string;
     resolution?: BugbotFindingResolution;
 }
+/** Durable marker in a submitted review body, separate from inline threads. */
+export interface ExistingReviewSummaryFindingInfo {
+    reviewIdentity: string;
+    pullRequestNumber: number;
+    resolved: boolean;
+    fingerprint?: string;
+    semanticFingerprint?: string;
+    resolution?: BugbotFindingResolution;
+}
 /** Tracks each durable destination independently so partial failures remain retryable. */
 export interface ExistingFindingInfo {
     issue?: ExistingIssueFindingInfo;
     pullRequest?: ExistingPullRequestFindingInfo;
+    reviewSummary?: ExistingReviewSummaryFindingInfo;
 }
 export type ExistingByFindingId = Record<string, ExistingFindingInfo>;
 export declare function isExistingFindingFullyResolved(finding: ExistingFindingInfo): boolean;

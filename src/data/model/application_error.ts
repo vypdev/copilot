@@ -19,6 +19,8 @@ import type { CopilotCommandName } from '../../domain/copilot_command';
 import { CLOSED_ISSUE_RESULTS, CLOSED_ISSUE_PHASES, CLOSED_ISSUE_REASONS, type ClosedIssueReconciliationFacts } from '../../domain/closed_issue_reconciliation';
 import { APPROVAL_EVIDENCE_PERMISSIONS, APPROVAL_EVIDENCE_REASONS, type ApprovalEvidenceDiagnostic } from '../../domain/approval_evidence_diagnostic';
 import { isIssueDescriptionReadDiagnostic, type IssueDescriptionReadDiagnostic } from '../../domain/issue_description_read_diagnostic';
+import { isBugbotExactHeadReadDiagnostic, type BugbotExactHeadReadDiagnostic } from '../../domain/bugbot/exact_head_read_diagnostic';
+import { isBranchComparisonReadDiagnostic, type BranchComparisonReadDiagnostic } from '../../domain/branch_comparison_read_diagnostic';
 
 import { BRANCH_SYNC_VALIDATION_CODES, type BranchSyncValidationCode } from '../../domain/branch_sync_validation';
 import { isBranchSyncVerificationFailure, type BranchSyncVerificationFailure } from '../../domain/verification_failure';
@@ -56,6 +58,9 @@ export type ApplicationErrorCode =
     | 'workflow.stale'
     | 'workflow.cancelled'
     | 'workflow.failed'
+    | 'workflow.guarded-review-gate-blocked'
+    | 'workflow.actionable-findings'
+    | 'workflow.review-incomplete'
     | 'workflow.deployment-presentation-failed'
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
@@ -100,11 +105,23 @@ export const APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
 
     'deployment-publication-context-missing',
     'native-candidate-preparation-unverified',
+    'deploy-dispatch-admission-blocked',
+    'deploy-dispatch-issue-not-started',
+    'deploy-dispatch-branch-preparation-blocked',
+    'deploy-dispatch-sdd-gate-unready',
+    'deploy-dispatch-sdd-unpublished',
+    'deploy-dispatch-branch-unmanaged',
+    'deploy-dispatch-link-unverified',
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
+    'guarded-review-human-required',
     'issue-description-read-failed',
+    'bugbot-exact-head-read-failed',
+
+    'branch-comparison-read-failed',
     'execution-setup-pending-link-invalid',
+
     'execution-setup-unclassified',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
@@ -140,8 +157,13 @@ interface ApplicationErrorRecoveryVariables extends Readonly<Record<CopilotComma
     readonly 'stored-configuration-invalid': Readonly<{ issueNumber: number; expectedVersion: number }>;
     readonly 'closed-issue-reconciliation-failed': ClosedIssueReconciliationFacts;
     readonly 'approval-evidence-read-failed': ApprovalEvidenceDiagnostic;
+    readonly 'guarded-review-human-required': Readonly<Record<string, never>>;
     readonly 'issue-description-read-failed': IssueDescriptionReadDiagnostic;
+    readonly 'bugbot-exact-head-read-failed': BugbotExactHeadReadDiagnostic;
+
+    readonly 'branch-comparison-read-failed': BranchComparisonReadDiagnostic;
     readonly 'execution-setup-pending-link-invalid': Readonly<Record<string, never>>;
+
     readonly 'execution-setup-unclassified': Readonly<Record<string, never>>;
     readonly 'change-size-reconciliation-failed': ChangeSizeReconciliationFacts;
     readonly 'issue-assignment-failed': IssueAssignmentDiagnostic;
@@ -194,6 +216,13 @@ interface ApplicationErrorRecoveryVariables extends Readonly<Record<CopilotComma
 
     readonly 'deployment-publication-context-missing': Readonly<Record<string, never>>;
     readonly 'native-candidate-preparation-unverified': Readonly<Record<string, never>>;
+    readonly 'deploy-dispatch-admission-blocked': Readonly<Record<string, never>>;
+    readonly 'deploy-dispatch-issue-not-started': Readonly<Record<string, never>>;
+    readonly 'deploy-dispatch-branch-preparation-blocked': Readonly<Record<string, never>>;
+    readonly 'deploy-dispatch-sdd-gate-unready': Readonly<Record<string, never>>;
+    readonly 'deploy-dispatch-sdd-unpublished': Readonly<Record<string, never>>;
+    readonly 'deploy-dispatch-branch-unmanaged': Readonly<Record<string, never>>;
+    readonly 'deploy-dispatch-link-unverified': Readonly<Record<string, never>>;
     readonly 'workspace-changes-rejected': Readonly<Record<string, never>>;
 }
 
@@ -242,8 +271,8 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
     },
     'provider.not-found': {
         kind: 'provider', retryable: false,
-        impact: 'A required provider resource was not found.',
-        action: 'Verify the target resource and retry the operation.',
+        impact: 'A required provider resource was not found or was not visible to this credential.',
+        action: 'Verify the target resource and credential access before retrying.',
         retainedState: PRESERVED_STATE,
     },
     'provider.conflict': {
@@ -266,7 +295,7 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
     },
     'provider.contract-invalid': {
         kind: 'provider', retryable: false,
-        impact: 'The provider response could not be safely interpreted.',
+        impact: 'The provider request or response did not satisfy the supported contract.',
         action: 'Review the provider integration before retrying.',
         retainedState: PRESERVED_STATE,
     },
@@ -335,6 +364,24 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         impact: 'The workflow could not complete the requested operation.',
         action: 'Inspect the current state and retry the failed step.',
         retainedState: PRESERVED_STATE,
+    },
+    'workflow.guarded-review-gate-blocked': {
+        kind: 'workflow', retryable: false,
+        impact: 'The required Bugbot Review gate rejected the current PR revision.',
+        action: 'Inspect the guarded-review-gate reason in this job, correct the Review or writer failure, then run the complete PR workflow on the current head.',
+        retainedState: 'Existing reviews were retained; this gate result blocks merge until a valid new attempt succeeds.',
+    },
+    'workflow.actionable-findings': {
+        kind: 'workflow', retryable: false,
+        impact: 'Bugbot completed the review with unresolved actionable findings. This run is blocked by those findings.',
+        action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
+    'workflow.review-incomplete': {
+        kind: 'workflow', retryable: false,
+        impact: 'A complete Bugbot review could not be established while actionable findings remain. This run is blocked.',
+        action: 'Inspect review coverage and outcome, correct the incomplete evidence or findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
     },
     'workflow.deployment-presentation-failed': {
         kind: 'workflow', retryable: true,
@@ -514,10 +561,22 @@ const RECOVERY_VARIABLE_KEYS: Readonly<Record<ApplicationErrorRecoveryId, readon
     'stored-configuration-invalid': Object.freeze(['issueNumber', 'expectedVersion']),
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'guarded-review-human-required': Object.freeze([]),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'bugbot-exact-head-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+
+    'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'execution-setup-pending-link-invalid': Object.freeze([]),
+
     'execution-setup-unclassified': Object.freeze([]),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
+    'deploy-dispatch-admission-blocked': Object.freeze([]),
+    'deploy-dispatch-issue-not-started': Object.freeze([]),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze([]),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze([]),
+    'deploy-dispatch-sdd-unpublished': Object.freeze([]),
+    'deploy-dispatch-branch-unmanaged': Object.freeze([]),
+    'deploy-dispatch-link-unverified': Object.freeze([]),
     'change-size-reconciliation-failed': Object.freeze(['operation', 'issueNumber', 'targetNumber', 'projectIndex', 'verifiedOperations', 'pendingProjectSizes', 'providerStatus', 'providerReference']),
     'issue-assignment-failed': Object.freeze(['targetNumber', 'desiredCount', 'stage', 'operation', 'providerStatus', 'assigneeRead', 'observedAssignees', 'confirmedAssignments', 'remainingAssignments', 'mutation']),
     'issue-assignment-count-invalid': Object.freeze([]),
@@ -677,6 +736,12 @@ function normalizeApplicationErrorRecovery(
     }
     if (recovery.id === 'issue-description-read-failed' && !isIssueDescriptionReadDiagnostic(variables)) {
         throw new TypeError('Issue description read diagnostic is invalid.');
+    }
+    if (recovery.id === 'bugbot-exact-head-read-failed' && !isBugbotExactHeadReadDiagnostic(variables)) {
+        throw new TypeError('Bugbot exact-head read diagnostic is invalid.');
+    }
+    if (recovery.id === 'branch-comparison-read-failed' && !isBranchComparisonReadDiagnostic(variables)) {
+        throw new TypeError('Branch comparison read diagnostic is invalid.');
     }
     if (recovery.id === 'progress-assessment-capacity-exceeded'
         && (!isProgressResponseDiagnosticFacts(variables) || variables.phase !== 'assessment' || variables.reason !== 'assessment-text-limit')) {

@@ -24,6 +24,8 @@ Implementation recommendations also wait for verified branch readiness, includin
 
 In private repositories, keep `persist-credentials: false` on the checkout and pass the configured credential through the Action's `token` input. Issue branch preparation authenticates its Git fetches using configuration scoped to each Git process; it does not store credentials in the checkout configuration or remote URL. If preparation fails, inspect the reported error, correct token access if needed, and rerun the same issue workflow.
 
+For a started, branch-required release or hotfix issue without an SDD gate, a `deploy` label event dispatches only after branch preparation succeeds and exact linked-branch readiness succeeds. A failed branch-preparation result blocks dispatch with branch preparation recovery even if a separate readiness check finds an existing linked branch. If preparation reports no failure but the exact issue branch link remains unverified, dispatch stays blocked with link verification recovery. Neither blocked state creates a branch identity or authorizes deployment.
+
 With `pre-branch-sdd: true`, an eligible feature or behavior-changing issue enters `state:specifying` first. The Action clarifies the contract in issue comments, validates the SDD outside the new branch, creates the linked branch, and publishes the SDD as its first commit. Only after the remote commit is verified does it add `branched` and move to `state:working`.
 
 ## Naming and source branches

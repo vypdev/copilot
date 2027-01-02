@@ -5,7 +5,7 @@ import type {
 } from '../../domain/bugbot/context';
 import type { PullRequestReviewDiffSnapshot } from './bugbot_pull_request_read_ports';
 import type { BugbotIssueComment } from './bugbot_issue_read_ports';
-import type { PullRequestReviewComment, PullRequestReviewThreadState } from './pull_request_review_comment_ports';
+import type { PullRequestReviewComment, PullRequestReviewSummary, PullRequestReviewThreadState } from './pull_request_review_comment_ports';
 
 export interface BoundedBugbotRead<T> {
     readonly value: T;
@@ -23,6 +23,9 @@ export interface BoundBugbotContextReadPorts {
     listPullRequestReviewComments(
         pullRequestNumber: number,
     ): Promise<BoundedBugbotRead<readonly PullRequestReviewComment[]>>;
+    listPullRequestReviews(
+        pullRequestNumber: number,
+    ): Promise<BoundedBugbotRead<readonly PullRequestReviewSummary[]>>;
     listPullRequestReviewThreadStates(
         pullRequestNumber: number,
     ): Promise<BoundedBugbotRead<Readonly<Record<string, PullRequestReviewThreadState>>>>;

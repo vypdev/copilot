@@ -2,6 +2,7 @@ import { ApplicationError } from "../../../application/errors/application_error"
 import type { DeploymentGitPort } from "../../../application/ports/deployment_orchestration_ports";
 import type { GithubClientPort } from "../../../infrastructure/github/ports/github_client_provider_port";
 import type { GithubDeploymentClient } from "../../../infrastructure/github/ports/github_deployment_provider_port";
+import { githubApiErrorCode } from "../github/github_error_policy";
 
 export class GithubDeploymentGitRepository implements DeploymentGitPort {
   constructor(private readonly clientProvider: GithubClientPort<GithubDeploymentClient>) {}
@@ -49,7 +50,7 @@ export class GithubDeploymentGitRepository implements DeploymentGitPort {
           head: branch,
         });
         if (comparison.merge_base_commit?.sha !== sha) {
-          throw new Error(`Branch ${branch} already exists at a different SHA.`);
+          throw new ApplicationError("provider.conflict", `Branch ${branch} already exists at a different SHA; verify its recorded base before retrying.`);
         }
       }
     } catch (error) {
@@ -66,24 +67,52 @@ export class GithubDeploymentGitRepository implements DeploymentGitPort {
     token: string,
   ): Promise<string> {
     const client = this.clientProvider.getClient(token);
+    const observedHead = await this.getBranchSha(owner, repository, branch, token);
     const { data: comparison } = await client.rest.repos.compareCommits({
       owner,
       repo: repository,
       base: sourceSha,
-      head: branch,
+      head: observedHead,
     });
     if (comparison.merge_base_commit?.sha === sourceSha) {
-      return await this.getBranchSha(owner, repository, branch, token);
+      return observedHead;
     }
-    const { data } = await client.rest.repos.merge({
-      owner,
-      repo: repository,
-      base: branch,
-      head: sourceSha,
-      commit_message: `chore(release): reconcile ${sourceSha.slice(0, 7)} into ${branch}`,
-    });
-    if (!data.sha) throw new Error(data.message ?? `Could not reconcile ${sourceSha} into ${branch}.`);
-    return data.sha;
+    try {
+      const response = await client.rest.repos.merge({
+        owner,
+        repo: repository,
+        base: branch,
+        head: sourceSha,
+        commit_message: `chore(release): reconcile ${sourceSha.slice(0, 7)} into ${branch}`,
+      });
+      if (response.data?.sha) return response.data.sha;
+      if (response.status === 204) {
+        // A concurrent writer may include the source after our immutable-head
+        // comparison. GitHub then returns no merge commit for the mutable ref.
+        const currentHead = await this.getBranchSha(owner, repository, branch, token);
+        const { data: currentComparison } = await client.rest.repos.compareCommits({
+          owner, repo: repository, base: sourceSha, head: currentHead,
+        });
+        const confirmedHead = await this.getBranchSha(owner, repository, branch, token);
+        if (confirmedHead !== currentHead || currentComparison.merge_base_commit?.sha !== sourceSha) {
+          throw new ApplicationError("provider.conflict",
+            `GitHub returned an already-merged response for ${branch}, but the current branch head does not stably contain ${sourceSha}. Retry after checking the branch history.`,
+            { retryable: true });
+        }
+        return currentHead;
+      }
+      throw new ApplicationError("provider.contract-invalid",
+        `Could not reconcile ${sourceSha} into ${branch}: GitHub returned no merge commit SHA.`);
+    } catch (cause) {
+      if (cause instanceof ApplicationError) throw cause;
+      const status = providerHttpStatus(cause);
+      if (status === 409) throw new ApplicationError("provider.conflict",
+        `GitHub reported conflicting source and target trees for sync branch ${branch}. Resolve the conflict on that branch, then resume this deployment to create its managed PR before review and merge.`, { cause });
+      const code = githubApiErrorCode(cause);
+      throw new ApplicationError(code,
+        `GitHub could not merge the published commit into sync branch ${branch}${status ? ` (HTTP ${status})` : " (no HTTP status)"}. Verify the provider condition before resuming.`,
+        { cause });
+    }
   }
 
   async deleteBranch(owner: string, repository: string, branch: string, expectedSha: string, token: string): Promise<void> {
@@ -114,8 +143,11 @@ export class GithubDeploymentGitRepository implements DeploymentGitPort {
 }
 
 function isNotFound(error: unknown): boolean {
-  return typeof error === "object"
-    && error !== null
-    && "status" in error
-    && (error as { status?: number }).status === 404;
+  return providerHttpStatus(error) === 404;
+}
+
+function providerHttpStatus(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null || !("status" in error)) return undefined;
+  const status = (error as { status?: unknown }).status;
+  return typeof status === "number" && Number.isInteger(status) ? status : undefined;
 }

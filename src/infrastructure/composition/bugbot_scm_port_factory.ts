@@ -12,6 +12,7 @@ import type { PullRequestLifecycleRepository } from '../../data/repository/pull_
 import type { PullRequestReviewCommentQueryRepository } from '../../data/repository/pull_request/pull_request_review_comment_query_repository';
 import type { PullRequestReviewThreadRepository } from '../../data/repository/pull_request/pull_request_review_thread_repository';
 import type { GithubBugbotReviewNavigationAdapter } from '../github/github_bugbot_review_navigation_adapter';
+import { completeBugbotSourceCoverage } from '../../domain/bugbot/context';
 
 export interface BugbotScmBinding {
   readonly owner: string;
@@ -67,6 +68,10 @@ export class BugbotScmPortFactory {
           token,
         );
         return { value: result.items, coverage: result.coverage };
+      },
+      listPullRequestReviews: async (pullRequestNumber: number) => {
+        const value = await this.pullRequests.listPullRequestReviews(owner, repository, pullRequestNumber, token);
+        return { value, coverage: completeBugbotSourceCoverage('pull-request-reviews', value.length, Math.ceil(value.length / 100)) };
       },
       listPullRequestReviewThreadStates: async (pullRequestNumber: number) => {
         const result = await this.reviewThreads.listBugbotPullRequestReviewThreadStatesBounded(
@@ -144,6 +149,10 @@ export class BugbotScmPortFactory {
         ),
       listPullRequestReviewComments: (pullRequestNumber: number) =>
         this.pullRequests.listPullRequestReviewComments(owner, repository, pullRequestNumber, token),
+      listPullRequestReviews: (pullRequestNumber: number) =>
+        this.pullRequests.listPullRequestReviews(owner, repository, pullRequestNumber, token),
+      updatePullRequestReview: (pullRequestNumber: number, reviewIdentity: string, body: string) =>
+        this.pullRequests.updatePullRequestReview(owner, repository, pullRequestNumber, reviewIdentity, body, token),
       listPullRequestReviewThreadStates: (pullRequestNumber: number) =>
         this.pullRequests.listPullRequestReviewThreadStates(owner, repository, pullRequestNumber, token),
     };

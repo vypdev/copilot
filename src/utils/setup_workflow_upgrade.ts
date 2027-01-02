@@ -88,8 +88,25 @@ export function renderSetupWorkflowUpgrade(template: string, existing?: string,
     const parsed = document(template)!;
     const jobs = object(parsed.jobs)!;
     let changed = false;
+    const refreshCaller = Object.prototype.hasOwnProperty.call(jobs, 'copilot-pull-requests') ? 'copilot-pull-requests' : 'copilot-issues';
+    const refreshFile = refreshCaller === 'copilot-pull-requests'
+      ? 'copilot_pull_request_comment.yml' : 'copilot_issue_comment.yml';
     for (const [name, value] of Object.entries(jobs)) {
       const job = object(value)!;
+      // Default setup also invokes this upgrader without an explicit selection.
+      if (name === 'refresh-approval-after-recheck'
+        && (selection === undefined || selection.file === refreshFile)) {
+        const steps = job.steps;
+        const step = Array.isArray(steps) && steps.length === 1 ? object(steps[0]) : undefined;
+        const previousRefresh = previousJobs[name];
+        if (job.uses !== undefined || job.needs !== refreshCaller
+          || step?.uses !== 'actions/github-script@v9'
+          || !isDeepStrictEqual(job.permissions, { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' })
+          || previousRefresh !== undefined && !isDeepStrictEqual(previousRefresh, job)) {
+          throw new Error('Approval refresh job differs from the reviewed comment template; review the workflow separately.');
+        }
+        continue;
+      }
       if (!isCopilotCommentWorkflow(job.uses)) throw new Error('Mixed comment workflow jobs require separate workflow review before setup.');
       const previousJob = object(previousJobs[name]);
       if (Array.isArray(previousJob?.steps) && previousJob.steps.some(raw => {

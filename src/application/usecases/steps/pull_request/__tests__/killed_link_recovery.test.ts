@@ -52,7 +52,7 @@ it('recovers a killed worker on newer synchronize, persists the original parent,
       updateDescription: jest.fn(async (_pr: number, body: string) => write({ ...read(), body })),
       updateBaseBranch: jest.fn(async (_pr: number, baseBranch: string) => write({ ...read(), baseBranch })) };
     const delay = { wait: jest.fn() };
-    const link = new LinkPullRequestIssueUseCase(port, delay);
+    const link = new LinkPullRequestIssueUseCase(port, delay, { readOperation: jest.fn() });
     const linkContext = { pullRequestNumber: 10, issueNumber: 42, originalBaseBranch: 'develop', defaultBranch: 'main',
       expectedHeadSha: 'b'.repeat(40), expectedHeadRepository: 'owner/repo', expectedHeadRef: 'bugfix/42-work' };
     const description = jest.fn(async () => {

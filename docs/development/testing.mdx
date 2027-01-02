@@ -227,6 +227,25 @@ The jobs can overlap when matching runners are available; inspect the Actions
 timeline for queue time as well as execution time. Run the three-platform
 setup matrix by manual dispatch from protected `master`.
 
+After `Run tests with coverage`, the same coverage job writes a **Coverage
+command receipt** to its Job Summary. It names the current run, attempt and
+source head, the last of the five coverage phases reached, elapsed time, and
+the direct child exit code or host-known signal when observed. `Unknown` means
+no supported child result was observed; it is not an inferred exit from the job
+status. An unsupported signal name stays unknown instead of guessing its
+platform meaning. The portable receipt tests use a host-known signal and a
+limited signal map; they do not establish a live Windows run. The
+receipt links the native GitHub Actions run, where the archived job log remains
+the source for detailed test output. A failed command stays failed, cancellation
+stays cancellation, and a summary-write error cannot turn either into success.
+Both native links use the job's validated `GITHUB_SERVER_URL`, so a GHES run
+points to its own host. If that origin is missing or unsafe, the receipt omits
+the links and directs you to the current job page; it never guesses a host.
+An abrupt worker loss can prevent even this same-job receipt. No second copy
+of full logs is uploaded. See [release failure recovery](./release-process.mdx)
+for the rule against inferring a host cause without host evidence; broader
+optional diagnostics remain tracked in [issue #1266](https://github.com/vypdev/copilot/issues/1266).
+
 Several runner registrations may share one server. The model-free Bugbot
 command fixes Node's concurrent test files at two, matching Jest's existing
 two-worker allocation rather than deriving another allocation from all host
