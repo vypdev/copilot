@@ -1868,11 +1868,14 @@ selection but does not modify existing reviews or approvals.
 issue or inline-review comment Check must lead to the latest native PR run;
 either comment-only inventory must block without dispatch; a newer invalid
 native candidate must block without falling back to an older native run. A
-separate regression MUST find an exact native source behind 51 newer comment
-Checks in the complete bounded inventory, and the invalid-newer-native test
+separate regression MUST find an exact native source behind 51 newer issue
+comment Checks in the complete bounded inventory. A second long-inventory
+regression MUST mix issue and inline-review comment Checks across 51 newer
+sources and still find the exact native source. The invalid-newer-native test
 MUST return a valid older run if queried so it can prove that no fallback
-occurred. These two cases address the failed #1415 Review; they do not erase
-that result. Retain all existing provenance,
+occurred. The first long-inventory and invalid-newer-native cases address the
+failed #1415 Review; the mixed-route case closes the seventh-case gap found by
+the failed #1420 Review (#1438). Neither result is erased. Retain all existing provenance,
 fork, gate and revision tests, repository coverage thresholds and full hook.
 The user guide must explain the newer-comment and invalid-native recovery.
 Acceptance additionally requires exact-head CI/coverage, native Review with
