@@ -100166,8 +100166,11 @@ const application_error_1 = __nccwpck_require__(75999);
 const TRANSIENT_NETWORK_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND']);
 /** Reduces an untrusted provider failure to a safe, actionable dispatch result. */
 function workflowDispatchFailure(cause) {
-    if (cause instanceof application_error_1.ApplicationError)
-        return cause;
+    if (cause instanceof application_error_1.ApplicationError) {
+        if (!cause.retryable)
+            return cause;
+        return new application_error_1.ApplicationError(cause.code, 'Deployment workflow dispatch was not confirmed. Inspect the workflow run list before requesting another attempt.', { cause, retryable: false, recovery: cause.recovery });
+    }
     const status = httpStatus(cause);
     const rateLimited = status === 429 || (status === 403
         && (headerValue(cause, 'x-ratelimit-remaining') === '0' || headerValue(cause, 'retry-after') !== undefined));
@@ -100184,7 +100187,9 @@ function workflowDispatchFailure(cause) {
     const message = status === undefined
         ? 'Deployment workflow dispatch failed without a classified HTTP response.'
         : `Deployment workflow dispatch failed (HTTP ${status}).`;
-    return new application_error_1.ApplicationError(code, message, { cause });
+    // A lost response can follow an accepted dispatch. Preserve the provider
+    // category, but never advertise an automatic replay of this side effect.
+    return new application_error_1.ApplicationError(code, message, { cause, retryable: false });
 }
 function httpStatus(cause) {
     if (!cause || typeof cause !== 'object')

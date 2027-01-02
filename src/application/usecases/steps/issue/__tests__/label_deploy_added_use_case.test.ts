@@ -136,4 +136,16 @@ describe('DeployAddedUseCase (label_deploy_added)', () => {
     expect(failure?.steps?.join(' ')).toContain('Inspect the workflow run list before retrying');
     expect(JSON.stringify(failure)).not.toContain('PRIVATE_PROVIDER_MESSAGE');
   });
+
+  it('does not advertise a retry when a transient response may hide an accepted dispatch', async () => {
+    mockExecuteWorkflow.mockRejectedValue({ code: 'ECONNRESET' });
+
+    const results = await useCase.invoke(baseParam());
+
+    const failure = results.find(result => result.id === 'DeployAddedUseCase');
+    expect(failure?.success).toBe(false);
+    expect(failure?.errors[0]).toMatchObject({ code: 'provider.unavailable', retryable: false });
+    expect(failure?.steps?.join(' ')).toContain('Inspect the workflow run list before retrying');
+    expect(mockMoveIssueInvoke).not.toHaveBeenCalled();
+  });
 });

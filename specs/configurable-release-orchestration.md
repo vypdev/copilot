@@ -2549,6 +2549,18 @@ the operator MUST inspect the workflow run list for the same issue/ref to avoid
 duplicate preparation. Existing issue labels, branch and completed external
 effects MUST be retained.
 
+For every unconfirmed dispatch result, the semantic error's `retryable` flag
+MUST be false even when the underlying provider category normally permits a
+retry. This includes transient transport, HTTP 408/5xx, rate limit, conflict,
+and an already classified retryable `ApplicationError` from the dispatch port.
+The HTTP/category diagnosis remains specific and provider text stays private;
+the false flag prevents machine consumers from replaying a side effect whose
+acceptance was not observed. Run-list and issue-state inspection can authorize
+a later explicit attempt if no launch occurred. Test budget for this delta:
+one classifier table covering the existing HTTP categories, one transient
+transport control, one preclassified-error control, and one issue-workflow
+control proving that dispatch remains unconfirmed and the board is not moved.
+
 The launcher MUST request the workflow before moving the issue on the project
 board. A rejected or ambiguous dispatch MUST leave that board move unattempted.
 Once dispatch is accepted, a board update failure MUST be reported as a

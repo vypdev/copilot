@@ -4,7 +4,12 @@ const TRANSIENT_NETWORK_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOU
 
 /** Reduces an untrusted provider failure to a safe, actionable dispatch result. */
 export function workflowDispatchFailure(cause: unknown): ApplicationError {
-    if (cause instanceof ApplicationError) return cause;
+    if (cause instanceof ApplicationError) {
+        if (!cause.retryable) return cause;
+        return new ApplicationError(cause.code,
+            'Deployment workflow dispatch was not confirmed. Inspect the workflow run list before requesting another attempt.',
+            { cause, retryable: false, recovery: cause.recovery });
+    }
     const status = httpStatus(cause);
     const rateLimited = status === 429 || (status === 403
         && (headerValue(cause, 'x-ratelimit-remaining') === '0' || headerValue(cause, 'retry-after') !== undefined));
@@ -21,7 +26,9 @@ export function workflowDispatchFailure(cause: unknown): ApplicationError {
     const message = status === undefined
         ? 'Deployment workflow dispatch failed without a classified HTTP response.'
         : `Deployment workflow dispatch failed (HTTP ${status}).`;
-    return new ApplicationError(code, message, { cause });
+    // A lost response can follow an accepted dispatch. Preserve the provider
+    // category, but never advertise an automatic replay of this side effect.
+    return new ApplicationError(code, message, { cause, retryable: false });
 }
 
 function httpStatus(cause: unknown): number | undefined {

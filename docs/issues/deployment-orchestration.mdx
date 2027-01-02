@@ -228,6 +228,10 @@ earlier promotion Review remain visible as historical evidence.
 If the provider rejects dispatch or its response is lost, the Issue result
 names the intended workflow and branch and says dispatch is unconfirmed.
 Inspect the run list before retrying; a run may exist despite that error.
+The dispatch error is marked nonretryable for automation even when a temporary
+provider outage is its cause. Reconcile the intended workflow, branch and
+launcher issue against the actual run list before making a deliberate new
+request; a lost response may follow an accepted dispatch.
 
 ## Serialization, durable revisions, and safe retries
 

@@ -12,6 +12,11 @@ in a support request. Do not include credentials or private provider output.
 Repository-aware views use the configured repository locale and default to
 English. Error codes and references never translate.
 
+Release and hotfix workflow dispatches are a side-effect exception to a
+provider code's default retryability. Any unconfirmed dispatch is presented
+with `retryable: false`, even for `provider.unavailable`: inspect the run list
+and launcher state first because the provider may have accepted the request.
+
 | Code | Meaning | Action |
 | --- | --- | --- |
 | `configuration.invalid` | A configured value or combination is invalid. | Correct the configuration and retry. |

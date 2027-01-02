@@ -1882,6 +1882,20 @@ Acceptance additionally requires exact-head CI/coverage, native Review with
 no actionable findings and a protected live canary after publication before
 qualifying autoapproval. These tests do not qualify Luna → Sol verification.
 
+| Distinct adapter case | Required result |
+| --- | --- |
+| Newer authenticated issue-comment Check | Select the native PR Review. |
+| Newer authenticated inline-review-comment Check | Select the native PR Review. |
+| Issue-comment Check without a native PR source | Block dispatch. |
+| Inline-review-comment Check without a native PR source | Block dispatch. |
+| Newer invalid native candidate with a valid older source | Block without fallback. |
+| 51 newer issue-comment Checks with an older native source | Find and rerun that native source. |
+| 51 mixed issue and inline-review-comment Checks with an older native source | Find and rerun that native source. |
+
+The last two controls have separately named tests using a shared fixture.
+Counting only one long-inventory test would leave the seven-case budget unmet;
+this evidence remains reviewable without lowering the numeric requirement.
+
 ## 2027-01-02 amendment: effective human approval count and Enterprise fork rechecks (#1420)
 
 For a fork, bot-authored, or unlisted-author PR, the terminal protected gate

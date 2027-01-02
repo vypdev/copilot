@@ -685,10 +685,7 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { source: 'issue comments', mixed: false },
-    { source: 'mixed issue and inline-review comments', mixed: true },
-  ])('finds the native PR source behind more than fifty newer $source Checks', async ({ mixed }) => {
+  async function expectNativeReviewBehindManyCommentChecks(mixed: boolean): Promise<void> {
     const api = client();
     const observedCommentEvents = new Set<string>();
     const nativeCheck = (await api.rest.checks.listForRef()).data.check_runs[0];
@@ -718,6 +715,14 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith(expect.objectContaining({ run_id: 50 }));
     expect(observedCommentEvents).toEqual(new Set(mixed
       ? ['issue_comment', 'pull_request_review_comment'] : ['issue_comment']));
+  }
+
+  it('finds the native PR source behind 51 newer issue-comment Checks', async () => {
+    await expectNativeReviewBehindManyCommentChecks(false);
+  });
+
+  it('finds the native PR source behind 51 mixed issue and inline-review comment Checks', async () => {
+    await expectNativeReviewBehindManyCommentChecks(true);
   });
 
   it('rejects a PR-controlled workflow with the trusted path and job names', async () => {
