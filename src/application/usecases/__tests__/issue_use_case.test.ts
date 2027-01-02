@@ -377,6 +377,7 @@ describe("IssueUseCase", () => {
     expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
       id: 'DeployAddedUseCase', success: false,
       steps: [expect.stringContaining('branch preparation')],
+      errors: [expect.objectContaining({ recovery: expect.objectContaining({ id: 'deploy-dispatch-branch-preparation-blocked' }) })],
     })]));
   });
 

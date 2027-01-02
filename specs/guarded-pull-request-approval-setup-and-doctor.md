@@ -589,3 +589,22 @@ pin must not become trusted merely because an older revision eventually
 becomes an ancestor. No configuration, privilege or runner setting changes.
 The existing source/consumer equality and provenance controls cover the pin;
 the runtime SDD records the policy-mode boundary and new negative controls.
+
+### Effective workflow path entries fail closed on line separators — #1420 (2027-01-02)
+
+The effective required-workflow inventory is a security input. A separate
+workflow entry may be ignored only when its path is a complete, direct
+`.github/workflows/*.yml` or `.yaml` filename. A path containing control
+characters or Unicode line and paragraph separators is malformed, even when
+another entry is the exact protected workflow. A malformed entry MUST block
+the protected-source decision rather than disappear from the inventory.
+Setup and Doctor retain their existing named recovery; no rule, credential,
+runner or approval mode changes.
+
+The operator sees a blocked guarded readiness decision and checks the
+effective organization workflow rule before installing or approving. The
+incremental test budget is three distinct malformed Unicode separator
+cases, plus retained ASCII control, trailing-terminator and valid
+space-containing filename controls. Acceptance requires red-to-green focused
+tests, complete hook, workflow/specification validation, final-SHA CI,
+coverage and Review. The protected canary remains necessary after release.

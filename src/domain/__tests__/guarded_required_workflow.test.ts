@@ -45,6 +45,14 @@ describe('guarded required workflow rules', () => {
         [[rule([{ ...trusted, path: '.github/workflows/other.yml' }, {}])], true],
         [[rule([trusted, { ...trusted, path: '.github/workflows/../other.yml' }])], true],
         [[rule([trusted, { ...trusted, path: '.github/workflows/other\nname.yml' }])], true],
+        [[rule([trusted, { ...trusted, path: '.github/workflows/other\u0085name.yml' }])], true],
+        [[rule([trusted, { ...trusted, path: '.github/workflows/other\u2028name.yml' }])], true],
+        [[rule([trusted, { ...trusted, path: '.github/workflows/other\u2029name.yml' }])], true],
+        [[rule([trusted, { ...trusted, path: '.github/workflows/other.yml\n' }])], true],
+        [[rule([trusted, { ...trusted, path: '.github/workflows/other.yml\r' }])], true],
+        [[rule([trusted, { ...trusted, path: '.github/workflows/other.yml\u2028' }])], true],
+        [[rule([trusted, { ...trusted, path: '.github/workflows/other.yml\u2029' }])], true],
+        [[rule([{ ...trusted, path: '.github/workflows/copilot_pull_request.yml\n' }])], true],
     ])('does not trust an absent, ambiguous, or candidate-owned rule', (rules, required) => {
         expect(inspectGuardedRequiredWorkflow(rules as unknown[])).toEqual({
             required, pinnedToTrustedSource: false,

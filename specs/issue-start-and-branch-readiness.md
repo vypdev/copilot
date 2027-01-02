@@ -587,20 +587,24 @@ implementation to reflect the new observed contract.
 
 ## 21. As-built correction: deploy block after branch preparation failure (#1368)
 
-For a started, branch-required release or hotfix issue without an SDD gate, a
-failed `prepareBranches` result remains visible and identifies the deploy block
-as `branch-preparation` when exact linked-branch readiness is unavailable. The
-operator sees branch preparation recovery without a fabricated branch name or
-deployment dispatch. A successful preparation followed by unverified issue
-linkage remains a separate `link-unverified` block. This
-`branch-preparation` recovery applies only when no pre-branch SDD gate is
-required. An issue that requires that gate follows its separate
-`sdd-gate-unready` or `sdd-unpublished` recovery path; branch preparation is
-not invoked on that path. This correction does not change branch ownership,
-readiness evidence, or deployment authorization.
+For a started, branch-required release or hotfix issue, a failed
+`prepareBranches` result identifies the deploy block as `branch-preparation`
+when exact linked-branch readiness is unavailable. This applies both to the
+route without an SDD gate and to a validated SDD draft that still needs a
+linked branch. The operator sees branch preparation recovery without a
+fabricated branch name or deployment dispatch. A successful preparation
+followed by unverified issue linkage remains a separate `link-unverified`
+block.
 
-Test budget: two focused controls in `issue_use_case.test.ts` (failed preparation
-and prepared but unverified link), plus the existing SDD failure and ready-link
-controls. Acceptance requires the distinct recovery IDs, no deploy dispatch on
-either blocked path, no invented working branch after failed preparation, and
-the existing ready-link path still dispatching only after verification.
+An SDD gate waiting before a draft exists uses `sdd-gate-unready` and does not
+invoke branch preparation. A drafted SDD whose branch is prepared but whose
+publication fails uses `sdd-unpublished`; an existing linked branch is reused
+without another preparation. This correction does not change branch
+ownership, readiness evidence, or deployment authorization.
+
+Test budget: three focused controls in `issue_use_case.test.ts` (failed
+preparation without an SDD, failed preparation after a validated SDD draft,
+and prepared but unverified link), plus the existing SDD-waiting, publication
+failure and ready-link controls. Acceptance requires the distinct recovery
+IDs, no deploy dispatch on blocked paths, no invented working branch after
+failed preparation, and the ready-link path dispatching only after verification.

@@ -154,7 +154,7 @@ The runtime verifies these native groups before setup by reading the executing
 workflow at GitHub's `GITHUB_WORKFLOW_SHA` and selecting `GITHUB_JOB`. Existing
 repository contents-read access is required. Verified PR lanes do not poll
 queued runs for other PRs, which prevents a later job from holding a shared
-runner while its predecessor needs that same pool. Same-PR/lane replacement
+runner while its predecessor needs that same pool. Same-PR/lane serialization
 and all application freshness, findings and permission checks remain in force.
 There is no queue-bypass setting. Missing metadata or custom concurrency uses
 the conservative workflow queue; a workflow-read failure stops before setup.
@@ -166,11 +166,12 @@ for upgrading and rerunning affected older jobs.
 - The conditional fetch downloads only the two commit objects needed by the incremental reviewer. Keep it when `synchronize` is enabled; a full-history checkout is not required.
 - Different PR numbers use independent groups even when they share a head branch
   and target different bases. Repeated events retain the same PR/lane identity.
-- Keep both PR-specific concurrency groups and cancellation policies exactly as
-  shown. A newer code/lifecycle event cancels only obsolete analysis; a newer
-  review event cancels only obsolete review-state observation. The Commit
-  workflow uses its own `copilot-push-…` group, so a paired `push` event cannot
-  cancel either workflow (or be canceled by them).
+- Keep both PR-specific concurrency groups with `queue: max` and no
+  `cancel-in-progress` override (GitHub's default is `false`). A newer event
+  waits behind the active run in its own lane; current-head checks prevent an
+  obsolete analysis or review-state observation from qualifying. The Commit
+  workflow uses its own `copilot-push-…` group, so a paired `push` event does not
+  cancel either workflow (or get canceled by them).
 - Keep the event/action run names and fixed job names. They make
   the Actions and Checks views understandable without opening logs. Only a
   result with exactly one validated, current-schema Bugbot telemetry snapshot

@@ -22,10 +22,12 @@ function record(value: unknown): Record<string, unknown> | undefined {
 }
 
 function directWorkflowPath(path: string): boolean {
-    const filename = /^\.github\/workflows\/([^/]+)\.ya?ml$/iu.exec(path)?.[1];
-    return !!filename && [...filename].every(character => {
+    const match = /^\.github\/workflows\/([^/]+)\.ya?ml$/iu.exec(path);
+    if (!match || match[0] !== path) return false;
+    return [...match[1]].every(character => {
         const code = character.codePointAt(0);
-        return code !== undefined && code > 31 && code !== 127;
+        return code !== undefined && code >= 32 && (code < 127 || code > 159)
+            && code !== 0x2028 && code !== 0x2029;
     });
 }
 
