@@ -550,6 +550,14 @@ on the current head while the native workflow versions are reconciled. A
 missing authoritative workflow read is an observation failure; it must not
 produce a clean card or an Approval receipt.
 
+For an issue-comment recheck, the native run may also list the installed
+`Refresh Approval after current-head recheck` job. The writer accepts one
+such job on the exact source head and attempt, while still requiring the
+completed Review producer and active status-card acknowledgment. A temporarily
+missing acknowledgment remains a bounded wait; an unknown, duplicate or
+foreign job keeps the prior card and receipt. The refresh job's result does
+not itself authorize the Review or Approval.
+
 When the exact status-card writer fails, its dependent ACK checks that the PR
 comparison is still current. For a native PR source, it then reads the target,
 candidate and trusted-default workflow files. If those files prove a mismatch,

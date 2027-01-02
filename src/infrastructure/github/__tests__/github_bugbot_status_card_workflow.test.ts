@@ -105,6 +105,8 @@ const findingBody = renderBugbotStatusCard(buildBugbotReviewProjection({
 const commentRun = { ...run, id: 24, run_attempt: 1, path: '.github/workflows/copilot_issue_comment.yml',
     event: 'issue_comment', head_branch: 'develop', head_sha: 'f'.repeat(40),
     status: 'completed', conclusion: 'success', pull_requests: [] };
+const approvalRefreshJob = { id: 44, name: 'Refresh Approval after current-head recheck',
+    head_sha: commentRun.head_sha, run_attempt: 1, status: 'queued', conclusion: null };
 const commentExternalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, 24, 1].join(':');
 const commentSummary = buildBugbotProgressCheckMarker({
     stage: 'analyzing', headSha: source.head, baseSha: source.base, baseRefSha: source.baseRef,
@@ -764,6 +766,28 @@ it.each([
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
 });
 
+it('publishes a successful issue-comment Review with its exact optional Approval refresh job', async () => {
+    configureCommentReview([commentCheck]);
+    const jobs = (await mockApi.rest.actions.listJobsForWorkflowRun()).data.jobs;
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: {
+        total_count: 3, jobs: [...jobs, approvalRefreshJob],
+    } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('publishes a failed actionable issue-comment Review when Approval refresh is skipped', async () => {
+    configureFailedCommentReview();
+    const jobs = (await mockApi.rest.actions.listJobsForWorkflowRun()).data.jobs;
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: {
+        total_count: 3, jobs: [...jobs, { ...approvalRefreshJob, status: 'completed', conclusion: 'skipped' }],
+    } });
+    await expect(invoke({ ...terminal, kind: 'state-refresh', runId: 24, attempt: 1,
+        verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
 function configureFailedCommentReview(checkOverride: Record<string, unknown> = {},
     producerOverride: Record<string, unknown> = {}, acknowledgmentOverride: Record<string, unknown> = {}) {
     const failedCheck = { ...commentCheck, status: 'completed', conclusion: 'failure',
@@ -865,7 +889,7 @@ it('rejects a completed comment workflow with a foreign producer job', async () 
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
     await expect(invoke({ ...terminal, kind: 'state-refresh' })).rejects.toMatchObject({
         code: 'workflow.status-card-source-unverified',
-        message: 'The native producer or acknowledgment job does not match this successful source attempt.',
+        message: 'The issue-comment source contains an unrecognized native job.',
     });
     expect(mockUpdate).not.toHaveBeenCalled();
 });
@@ -1158,6 +1182,35 @@ it('waits when the producer appears before its dependent acknowledgment job', as
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
     expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('waits when Approval refresh appears before the issue-comment acknowledgment', async () => {
+    configureCommentReview([commentCheck]);
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha, run_attempt: 1 },
+        approvalRefreshJob,
+    ] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+});
+
+it.each([
+    ['unrecognized job', [{ ...approvalRefreshJob, name: 'unexpected job' }], 'unrecognized native job'],
+    ['duplicate refresh', [approvalRefreshJob, { ...approvalRefreshJob, id: 45 }], 'appears more than once'],
+    ['foreign refresh head', [{ ...approvalRefreshJob, head_sha: source.head }], 'another head or attempt'],
+    ['foreign refresh attempt', [{ ...approvalRefreshJob, run_attempt: 2 }], 'another head or attempt'],
+])('rejects an issue-comment inventory with %s', async (_label, optionalJobs, diagnostic) => {
+    configureCommentReview([commentCheck]);
+    const jobs = (await mockApi.rest.actions.listJobsForWorkflowRun()).data.jobs;
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: {
+        total_count: jobs.length + optionalJobs.length, jobs: [...jobs, ...optionalJobs],
+    } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+            message: expect.stringContaining(diagnostic) });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it.each(['completed', 'in_progress'])(

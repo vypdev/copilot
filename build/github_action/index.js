@@ -170714,10 +170714,10 @@ const nativeVisibilityAttempts = 8;
 const nativeVisibilityPollMs = 2000;
 const deferredJobNames = new Map([
     [github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath, { producer: 'Copilot - Pull Request', acknowledgment: 'Acknowledge Bugbot status card',
-            allowSingleCompletedProducer: true, optionalGuardedGate: 'Copilot / Guarded Merge Gate' }],
+            allowSingleCompletedProducer: true, optionalJob: 'Copilot / Guarded Merge Gate' }],
     ['.github/workflows/copilot_issue_comment.yml', {
             producer: 'copilot-issues / Copilot', acknowledgment: 'copilot-issues / Acknowledge Bugbot status card',
-            allowSingleCompletedProducer: false,
+            allowSingleCompletedProducer: false, optionalJob: 'Refresh Approval after current-head recheck',
         }],
 ]);
 /** GitHub can expose a terminal Review Check before its job conclusion settles. */
@@ -170959,18 +170959,20 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                         : 'The native producer and acknowledgment jobs are not yet visible together.',
                     retryable: true, missingAcknowledgment };
             }
-            else if (jobNames.optionalGuardedGate && jobs.length === 2
+            else if (jobNames.optionalJob && jobs.length === 2
                 && jobs.some(job => job.name === jobNames.producer)
-                && jobs.some(job => job.name === jobNames.optionalGuardedGate)) {
+                && jobs.some(job => job.name === jobNames.optionalJob)) {
                 const [producer] = jobs.filter(job => job.name === jobNames.producer);
+                const companion = jobNames.optionalJob === 'Copilot / Guarded Merge Gate'
+                    ? 'guarded gate' : 'Approval refresh job';
                 if (!jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)) {
-                    return { reason: 'The native producer or guarded gate does not match this source attempt.', retryable: false };
+                    return { reason: `The native producer or ${companion} does not match this source attempt.`, retryable: false };
                 }
                 if (producer.status !== 'completed'
                     || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
                     return { reason: nativeProducerMaySettle(producer)
                             ? 'The native producer job has not settled for this Review Check.'
-                            : 'The native producer or guarded gate does not match this source attempt.',
+                            : `The native producer or ${companion} does not match this source attempt.`,
                         retryable: nativeProducerMaySettle(producer) };
                 }
                 return { reason: missingAcknowledgmentReason, retryable: true, missingAcknowledgment: true };
@@ -170978,9 +170980,22 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             else {
                 const [producer] = jobs.filter(job => job.name === jobNames.producer);
                 const [acknowledgment] = jobs.filter(job => job.name === jobNames.acknowledgment);
-                const guardedGateCount = jobNames.optionalGuardedGate
-                    ? jobs.filter(job => job.name === jobNames.optionalGuardedGate).length : 0;
-                if (jobs.length !== 2 + guardedGateCount || guardedGateCount > 1
+                const optionalJobCount = jobNames.optionalJob
+                    ? jobs.filter(job => job.name === jobNames.optionalJob).length : 0;
+                if (jobNames.optionalJob === 'Refresh Approval after current-head recheck') {
+                    if (optionalJobCount > 1) {
+                        return { reason: 'The issue-comment Approval refresh job appears more than once in this source attempt.', retryable: false };
+                    }
+                    const allowed = new Set([jobNames.producer, jobNames.acknowledgment, jobNames.optionalJob]);
+                    if (jobs.some(job => !allowed.has(job.name))) {
+                        return { reason: 'The issue-comment source contains an unrecognized native job.', retryable: false };
+                    }
+                    if (jobHead && jobs.some(job => job.name === jobNames.optionalJob
+                        && (job.run_attempt !== attempt || job.head_sha !== jobHead))) {
+                        return { reason: 'The issue-comment Approval refresh job belongs to another head or attempt.', retryable: false };
+                    }
+                }
+                if (jobs.length !== 2 + optionalJobCount || optionalJobCount > 1
                     || jobs.filter(job => job.name === jobNames.producer).length !== 1
                     || jobs.filter(job => job.name === jobNames.acknowledgment).length !== 1
                     || !producer || !acknowledgment

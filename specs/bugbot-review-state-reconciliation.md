@@ -5113,3 +5113,46 @@ guide and catalog evidence. Acceptance requires focused tests, the complete
 repository hook, specification/documentation validators, exact-head CI and
 public diff coverage, then a Review without open actionable findings. This
 does not qualify guarded autoapproval or Luna → Sol verification.
+
+## 2027-01-02 amendment: issue-comment Approval refresh job in terminal writer (#1420, #1435)
+
+The twelfth 3.20.1 candidate Review found an exact native issue-comment
+handoff that the protected status-card writer could reject because the
+installed caller declares a third job, `Refresh Approval after current-head
+recheck`. That job observes the completed Review and wakes the Approval
+observer; it is not the Review producer or the writer acknowledgment. The
+writer MUST accept at most one job with that exact name in the issue-comment
+source inventory, provided every listed job belongs to the source run's head
+and attempt. It MUST still require exactly one completed producer with the
+expected Review conclusion and one active acknowledgment before publishing
+the terminal card and receipt. The optional refresh conclusion cannot
+authorize Review or block publication of an already valid Review. A temporary
+producer-plus-refresh inventory without the acknowledgment remains a bounded
+read-only wait. Unknown, duplicate, wrong-head and wrong-attempt jobs fail
+closed. Native PR workflows retain their separately named optional guarded
+gate; no arbitrary third job becomes trusted.
+
+```mermaid
+flowchart LR
+  R[Exact comment Review and source run] --> J[Read producer, ACK and optional refresh]
+  J -->|ACK not visible| W[Bounded reread]
+  W --> J
+  J -->|Exact producer and active ACK| P[Publish card and receipt]
+  J -->|Unknown, duplicate or foreign job| B[Reject and retain prior card]
+```
+
+Text equivalent: the Approval refresh job may coexist with a valid comment
+Review but does not replace either evidence-bearing job. The publisher waits
+for a temporarily missing ACK, publishes only after exact producer and ACK
+proof, and rejects any job outside the bounded inventory. There is no new
+permission, runner, model call, threshold or Approval decision.
+
+**Incremental test budget: seven distinct cases.** Cover a successful
+three-job comment Review, an actionable failed Review with a skipped refresh,
+producer-plus-refresh before the ACK, an unknown job, a duplicate refresh,
+a foreign refresh head and a foreign refresh attempt. Retain the existing
+two-job comment and optional native PR gate controls. Acceptance requires
+focused tests, the complete hook, validated SDD/catalog and documentation,
+generated bundles, exact-head CI and coverage, and a new Review without open
+actionable findings. The twelfth failed Review remains negative evidence;
+this correction does not qualify guarded autoapproval or Luna → Sol.
