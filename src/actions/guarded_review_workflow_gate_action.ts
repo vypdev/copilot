@@ -3,7 +3,7 @@ import * as github from '@actions/github';
 import { readBugbotDeferredStatusCardHandoff } from '../application/policies/bugbot_deferred_status_card_handoff_policy';
 import { decideGuardedExcludedReview, decideGuardedReviewWorkflowGate } from '../domain/guarded_review_workflow_gate';
 import { canonicalGitObjectId } from '../domain/git_object_id';
-import { hasGuardedStaleApprovalRule, hasGuardedStrictUpToDateRule } from '../domain/guarded_stale_approval_rule';
+import { guardedRequiredApprovalCount, hasGuardedStrictUpToDateRule } from '../domain/guarded_stale_approval_rule';
 import { inspectGuardedRequiredWorkflow } from '../domain/guarded_required_workflow';
 import { githubUsersMatch, isValidGithubLogin } from '../domain/github_user_policy';
 import { parseGuardedHumanIds } from '../domain/guarded_human_identity_policy';
@@ -73,7 +73,7 @@ type GateApi = ReturnType<typeof github.getOctokit>;
 type RepositoryScope = { owner: string; repo: string };
 
 /** Enforce branch approval preservation; the separate human decision check proves reviewer identity. */
-async function requireStaleApprovalRule(api: GateApi, scope: RepositoryScope, branch: string): Promise<void> {
+async function requireStaleApprovalRule(api: GateApi, scope: RepositoryScope, branch: string): Promise<number> {
     let rules: unknown;
     try {
         // GitHub documents Metadata read for this rules endpoint (and public read without a token):
@@ -87,7 +87,9 @@ async function requireStaleApprovalRule(api: GateApi, scope: RepositoryScope, br
         || Array.isArray(rule) || typeof rule.type !== 'string' || !rule.type)) {
         stop('human-approval-rule-unverified');
     }
-    if (!hasGuardedStaleApprovalRule(rules)) stop('human-approval-rule-missing');
+    const requiredCount = guardedRequiredApprovalCount(rules);
+    if (!requiredCount) stop('human-approval-rule-missing');
+    return requiredCount;
 }
 
 /** A matching workflow filename does not prove which repository revision GitHub executed. */
@@ -158,13 +160,14 @@ async function resolveConfiguredBotIdentity(api: GateApi): Promise<{ id: number;
 }
 
 async function readCurrentHeadHumanDecision(api: GateApi, scope: RepositoryScope, pullNumber: number,
-    eventHead: string, authorId: number, botId: number, trustedHumanIds: ReadonlySet<number>): Promise<{
+    eventHead: string, authorId: number, botId: number, trustedHumanIds: ReadonlySet<number>,
+    requiredCount: number): Promise<{
         reviewHistoryComplete: boolean; activeBotApproval: boolean;
         eligibleHumanApproval: boolean; permissionUnverified: boolean;
     }> {
     let reviewHistoryComplete = false;
     let activeBotApproval = false;
-    const latestHumanReviews = new Map<number, { id: number; state: string; login: string;
+    const latestHumanReviews = new Map<number, { id: number; reviewerId: number; state: string; login: string;
         commitId: string | undefined }>();
     try {
         for (let page = 1; page <= 31; page++) {
@@ -182,11 +185,10 @@ async function readCurrentHeadHumanDecision(api: GateApi, scope: RepositoryScope
             for (const review of reviews) {
                 const reviewerId = parsePositiveSafeInteger(review.user?.id);
                 if (!reviewerId || reviewerId === botId || reviewerId === authorId
-                    || !trustedHumanIds.has(reviewerId)
                     || review.user?.type !== 'User' || typeof review.user.login !== 'string') continue;
                 const previous = latestHumanReviews.get(reviewerId);
                 if (!previous || review.id > previous.id) latestHumanReviews.set(reviewerId, {
-                    id: review.id, state: review.state, login: review.user.login,
+                    id: review.id, reviewerId, state: review.state, login: review.user.login,
                     commitId: canonicalGitObjectId(review.commit_id),
                 });
             }
@@ -195,6 +197,7 @@ async function readCurrentHeadHumanDecision(api: GateApi, scope: RepositoryScope
     } catch { /* An incomplete inventory cannot authorize the exception. */ }
     let eligibleHumanApproval = false;
     let permissionUnverified = false;
+    let activeWriterApprovals = 0;
     if (reviewHistoryComplete && !activeBotApproval) {
         const candidates = [...latestHumanReviews.values()]
             .filter(review => review.state === 'APPROVED' && review.commitId === eventHead
@@ -206,13 +209,16 @@ async function readCurrentHeadHumanDecision(api: GateApi, scope: RepositoryScope
                     ...scope, username: review.login,
                 });
                 if (['admin', 'maintain', 'write'].includes(permission.permission)) {
-                    eligibleHumanApproval = true;
-                    break;
+                    activeWriterApprovals += 1;
+                    if (trustedHumanIds.has(review.reviewerId)) eligibleHumanApproval = true;
+                    if (eligibleHumanApproval && activeWriterApprovals >= requiredCount) break;
                 }
             } catch { permissionUnverified = true; }
         }
     }
-    return { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified };
+    return { reviewHistoryComplete, activeBotApproval,
+        eligibleHumanApproval: eligibleHumanApproval && activeWriterApprovals >= requiredCount,
+        permissionUnverified };
 }
 
 /** A fork has no analysis secrets. Its skip needs a current-head human approval and no surviving bot approval. */
@@ -255,14 +261,15 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
         if (ref.ref !== `refs/heads/${pull.base.ref}` || ref.object.type !== 'commit'
             || canonicalGitObjectId(ref.object.sha) !== eventBase) stop('source-stale');
     } catch { stop('source-stale'); }
-    await requireStaleApprovalRule(api, scope, pull.base.ref);
+    const requiredCount = await requireStaleApprovalRule(api, scope, pull.base.ref);
     const { id: botId } = await resolveConfiguredBotIdentity(api);
     const trustedHumanIds = parseGuardedHumanIds(process.env.COPILOT_TRUSTED_HUMAN_IDS);
     if (!trustedHumanIds || trustedHumanIds.has(botId)) stop('human-roster-unverified');
     const authorId = parsePositiveSafeInteger(pull.user?.id);
     if (!authorId) stop('fork-unverified');
     const { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified } =
-        await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
+        await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds,
+            requiredCount);
     if (!eligibleHumanApproval && permissionUnverified) stop('human-permission-unverified');
     const decision = decideGuardedExcludedReview({ analysisJob: 'skipped', acknowledgmentJob: 'skipped',
         forkVerified: true, currentSourceValid: true, botIdentityValid: true,
@@ -339,7 +346,7 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
         || canonicalGitObjectId(ref.object.sha) !== handoff.baseRefSha) stop('source-stale');
 
     if (approvalMode === 'guarded') {
-        await requireStaleApprovalRule(api, scope, baseRef);
+        const requiredCount = await requireStaleApprovalRule(api, scope, baseRef);
         const authorId = parsePositiveSafeInteger(pull.user?.id);
         const authorLogin = pull.user?.login;
         const authorType = pull.user?.type;
@@ -353,7 +360,8 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
         const configuredBotAuthor = githubUsersMatch(authorLogin, configuredBotLogin);
         if (configuredBotAuthor && authorId !== botId) stop('bot-identity-unverified');
         if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
-            const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
+            const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId,
+                trustedHumanIds, requiredCount);
             if (human.permissionUnverified && !human.eligibleHumanApproval) stop('human-permission-unverified');
             if (human.activeBotApproval) stop('prior-bot-approval');
             if (!human.reviewHistoryComplete) stop('review-history-incomplete');

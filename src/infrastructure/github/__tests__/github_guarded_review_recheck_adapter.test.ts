@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { GithubGuardedReviewRecheckAdapter } from '../github_guarded_review_recheck_adapter';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY } from '../../../domain/pull_request_approval_policy';
 
-jest.mock('@actions/github', () => ({ getOctokit: jest.fn() }));
+jest.mock('@actions/github', () => ({ getOctokit: jest.fn(),
+  context: { serverUrl: 'https://github.com', apiUrl: 'https://api.github.com' },
+}));
 
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
@@ -231,6 +233,60 @@ describe('guarded Review comment rerun', () => {
     expect(await adapter.rerun(target))
       .toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2', gateObserved: true });
     expect(api.rest.actions.getJobForWorkflowRun).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', job_id: 91 });
+  });
+
+  it('accepts a fork gate whose web and API job links use the configured Enterprise hosts', async () => {
+    const { api } = await forkClient();
+    const server = 'https://ghe.example.test';
+    const apiServer = 'https://ghe.example.test/api/v3';
+    const context = github.context as { serverUrl: string; apiUrl: string };
+    const previous = { serverUrl: context.serverUrl, apiUrl: context.apiUrl };
+    context.serverUrl = server;
+    context.apiUrl = apiServer;
+    const check = (await api.rest.checks.listForRef()).data.check_runs[0];
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [{
+      ...check, details_url: server + '/vypdev/copilot/actions/runs/50/job/91',
+    }] } });
+    const job = (await api.rest.actions.getJobForWorkflowRun()).data;
+    api.rest.actions.getJobForWorkflowRun.mockResolvedValue({ data: {
+      ...job, check_run_url: apiServer + '/repos/vypdev/copilot/check-runs/9001',
+    } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(createAdapter('pat').rerun(target)).resolves.toEqual({
+        runUrl: server + '/vypdev/copilot/actions/runs/50/attempts/2', gateObserved: true,
+      });
+    } finally { Object.assign(context, previous); }
+  });
+
+  it('rejects a fork gate link on a host other than the configured Enterprise host', async () => {
+    const { api } = await forkClient();
+    const context = github.context as { serverUrl: string; apiUrl: string };
+    const previous = { serverUrl: context.serverUrl, apiUrl: context.apiUrl };
+    context.serverUrl = 'https://ghe.example.test';
+    context.apiUrl = 'https://ghe.example.test/api/v3';
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(createAdapter('pat').rerun(target)).rejects.toThrow('fork-gate-job-unverified');
+      expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+    } finally { Object.assign(context, previous); }
+  });
+
+  it('rejects a fork job whose reverse Check URL points to the wrong API host', async () => {
+    const { api } = await forkClient();
+    const context = github.context as { serverUrl: string; apiUrl: string };
+    const previous = { serverUrl: context.serverUrl, apiUrl: context.apiUrl };
+    context.serverUrl = 'https://ghe.example.test';
+    context.apiUrl = 'https://ghe.example.test/api/v3';
+    const check = (await api.rest.checks.listForRef()).data.check_runs[0];
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [{
+      ...check, details_url: context.serverUrl + '/vypdev/copilot/actions/runs/50/job/91',
+    }] } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(createAdapter('pat').rerun(target)).rejects.toThrow('fork-gate-job-unverified');
+      expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+    } finally { Object.assign(context, previous); }
   });
 
   it.each([

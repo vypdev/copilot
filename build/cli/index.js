@@ -124070,6 +124070,7 @@ function inspectGuardedRequiredWorkflow(rules) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.hasGuardedStaleApprovalRule = hasGuardedStaleApprovalRule;
+exports.guardedRequiredApprovalCount = guardedRequiredApprovalCount;
 exports.hasGuardedStrictUpToDateRule = hasGuardedStrictUpToDateRule;
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -124077,16 +124078,25 @@ function record(value) {
 }
 /** Check branch enforcement, not the identity of anyone who approved a PR. */
 function hasGuardedStaleApprovalRule(effectiveRules) {
+    return guardedRequiredApprovalCount(effectiveRules) !== undefined;
+}
+/** The most restrictive effective PR rule sets the approval floor for a human-only gate. */
+function guardedRequiredApprovalCount(effectiveRules) {
     if (!Array.isArray(effectiveRules))
-        return false;
+        return undefined;
     const reviews = effectiveRules.filter(rule => record(rule)?.type === 'pull_request');
-    return reviews.length > 0 && reviews.every(rule => {
+    if (reviews.length === 0)
+        return undefined;
+    const counts = reviews.map(rule => {
         const item = record(rule);
         const parameters = record(item?.parameters);
         const count = parameters?.required_approving_review_count;
         return parameters?.dismiss_stale_reviews_on_push === true
-            && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
+            && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10
+            ? count : undefined;
     });
+    return counts.every((count) => count !== undefined)
+        ? Math.max(...counts) : undefined;
 }
 /** A base-branch roster change must make existing PR heads stale before merge. */
 function hasGuardedStrictUpToDateRule(effectiveRules) {
@@ -135420,6 +135430,20 @@ const fail = (reason) => new application_error_1.ApplicationError('workflow.inva
                                         : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 const terminalGateConclusions = new Set(['success', 'failure', 'cancelled', 'skipped', 'timed_out',
     'neutral', 'action_required', 'stale', 'startup_failure']);
+function trustedHttpsBaseUrl(value) {
+    if (typeof value !== 'string')
+        return undefined;
+    try {
+        const url = new URL(value);
+        if (url.protocol !== 'https:' || !url.hostname || url.username || url.password
+            || url.search || url.hash)
+            return undefined;
+        return url.href.replace(/\/$/u, '');
+    }
+    catch {
+        return undefined;
+    }
+}
 function completedGateError(runUrl, conclusion) {
     return new application_error_1.ApplicationError('workflow.invalid-event', `Guarded Review recheck stopped (new-gate-already-terminal). The new attempt's required gate concluded ${conclusion} before the comment receipt. Inspect ${runUrl} and its Review Check; a pending recheck was not certified.`);
 }
@@ -135471,11 +135495,14 @@ class GithubGuardedReviewRecheckAdapter {
             || !latest.pull_requests?.some(pull => pull.number === target.pullNumber
                 && pull.head?.sha === head && pull.base?.sha === base && pull.base?.ref === baseRef))
             throw fail('fork-gate-association-unverified');
-        const jobLink = latest.details_url?.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/actions\/runs\/([1-9]\d*)\/job\/([1-9]\d*)$/iu);
-        const linkedRunId = Number(jobLink?.[3]);
-        const linkedJobId = Number(jobLink?.[4]);
-        if (!jobLink || jobLink[1].toLowerCase() !== scope.owner.toLowerCase()
-            || jobLink[2].toLowerCase() !== scope.repo.toLowerCase()
+        const serverUrl = trustedHttpsBaseUrl(github.context.serverUrl);
+        const apiUrl = trustedHttpsBaseUrl(github.context.apiUrl);
+        const jobLink = latest.details_url?.match(/\/actions\/runs\/([1-9]\d*)\/job\/([1-9]\d*)$/iu);
+        const linkedRunId = Number(jobLink?.[1]);
+        const linkedJobId = Number(jobLink?.[2]);
+        if (!serverUrl || !apiUrl || !jobLink
+            || latest.details_url?.toLowerCase() !==
+                `${serverUrl}/${scope.owner}/${scope.repo}/actions/runs/${linkedRunId}/job/${linkedJobId}`.toLowerCase()
             || !Number.isSafeInteger(linkedRunId) || !Number.isSafeInteger(linkedJobId))
             throw fail('fork-gate-job-unverified');
         let job;
@@ -135486,7 +135513,7 @@ class GithubGuardedReviewRecheckAdapter {
             throw fail('fork-gate-job-unverified');
         }
         if (job.id !== linkedJobId || job.run_id !== linkedRunId
-            || job.check_run_url?.toLowerCase() !== `https://api.github.com/repos/${scope.owner}/${scope.repo}/check-runs/${latest.id}`.toLowerCase()
+            || job.check_run_url?.toLowerCase() !== `${apiUrl}/repos/${scope.owner}/${scope.repo}/check-runs/${latest.id}`.toLowerCase()
             || job.name !== 'Copilot / Guarded Merge Gate'
             || job.head_sha !== head || job.status !== 'completed'
             || typeof job.run_attempt !== 'number' || !Number.isSafeInteger(job.run_attempt)
@@ -135654,7 +135681,10 @@ class GithubGuardedReviewRecheckAdapter {
             throw new application_error_1.ApplicationError('workflow.invalid-event', 'Guarded Review recheck could not confirm the workflow rerun request. Inspect the workflow attempt before retrying on the current head; existing checks and reviews remain intact.');
         }
         const nextAttempt = identity.attempt + 1;
-        const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
+        const serverUrl = trustedHttpsBaseUrl(github.context.serverUrl);
+        if (!serverUrl)
+            throw fail('source-run-unverified');
+        const runUrl = `${serverUrl}/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
         let attemptObserved = false;
         let pollUnavailable = false;
         for (let poll = 0; poll < 20; poll++) {

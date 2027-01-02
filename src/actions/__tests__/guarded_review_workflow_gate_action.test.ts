@@ -766,6 +766,42 @@ describe('guarded Review terminal job', () => {
     } finally { delete event.head.repo; }
   });
 
+  it.each([
+    ['one approval for a two-approval rule', [humanApproval], false],
+    ['two current writer approvals including a non-roster collaborator', [
+      humanApproval, { id: 73, state: 'APPROVED', commit_id: head,
+        user: { id: 26, login: 'other-reviewer', type: 'User' } },
+    ], true],
+    ['a dismissed second approval', [
+      humanApproval, { id: 73, state: 'DISMISSED', commit_id: head,
+        user: { id: 26, login: 'other-reviewer', type: 'User' } },
+    ], false],
+  ])('checks the effective approval count for a fork: %s', async (_label, reviews, allowed) => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: reviews });
+    api.request.mockResolvedValue({ data: [{ ...humanRule, parameters: {
+      ...humanRule.parameters, required_approving_review_count: 2,
+    } }, strictRule, workflowRule] });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      if (allowed) {
+        await runGuardedReviewWorkflowGate('job-token');
+        expect(core.summary.write).toHaveBeenCalled();
+      } else {
+        await expect(runGuardedReviewWorkflowGate('job-token'))
+          .rejects.toThrow('guarded-review-gate.human-review-required');
+      }
+    } finally { delete event.head.repo; }
+  });
+
   it('blocks a fork with an older still-APPROVED bot review even when analysis is skipped', async () => {
     process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
     process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';

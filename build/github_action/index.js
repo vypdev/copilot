@@ -97962,8 +97962,10 @@ async function requireStaleApprovalRule(api, scope, branch) {
         || Array.isArray(rule) || typeof rule.type !== 'string' || !rule.type)) {
         stop('human-approval-rule-unverified');
     }
-    if (!(0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(rules))
+    const requiredCount = (0, guarded_stale_approval_rule_1.guardedRequiredApprovalCount)(rules);
+    if (!requiredCount)
         stop('human-approval-rule-missing');
+    return requiredCount;
 }
 /** A matching workflow filename does not prove which repository revision GitHub executed. */
 async function requireTrustedWorkflowSource(api, scope, branch, runId, runNodeId) {
@@ -98043,7 +98045,7 @@ async function resolveConfiguredBotIdentity(api) {
     catch { /* An unresolved identity cannot authorize the gate. */ }
     stop('bot-identity-unverified');
 }
-async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds) {
+async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds, requiredCount) {
     let reviewHistoryComplete = false;
     let activeBotApproval = false;
     const latestHumanReviews = new Map();
@@ -98065,13 +98067,12 @@ async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, a
             for (const review of reviews) {
                 const reviewerId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(review.user?.id);
                 if (!reviewerId || reviewerId === botId || reviewerId === authorId
-                    || !trustedHumanIds.has(reviewerId)
                     || review.user?.type !== 'User' || typeof review.user.login !== 'string')
                     continue;
                 const previous = latestHumanReviews.get(reviewerId);
                 if (!previous || review.id > previous.id)
                     latestHumanReviews.set(reviewerId, {
-                        id: review.id, state: review.state, login: review.user.login,
+                        id: review.id, reviewerId, state: review.state, login: review.user.login,
                         commitId: (0, git_object_id_1.canonicalGitObjectId)(review.commit_id),
                     });
             }
@@ -98084,6 +98085,7 @@ async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, a
     catch { /* An incomplete inventory cannot authorize the exception. */ }
     let eligibleHumanApproval = false;
     let permissionUnverified = false;
+    let activeWriterApprovals = 0;
     if (reviewHistoryComplete && !activeBotApproval) {
         const candidates = [...latestHumanReviews.values()]
             .filter(review => review.state === 'APPROVED' && review.commitId === eventHead
@@ -98095,8 +98097,11 @@ async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, a
                     ...scope, username: review.login,
                 });
                 if (['admin', 'maintain', 'write'].includes(permission.permission)) {
-                    eligibleHumanApproval = true;
-                    break;
+                    activeWriterApprovals += 1;
+                    if (trustedHumanIds.has(review.reviewerId))
+                        eligibleHumanApproval = true;
+                    if (eligibleHumanApproval && activeWriterApprovals >= requiredCount)
+                        break;
                 }
             }
             catch {
@@ -98104,7 +98109,9 @@ async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, a
             }
         }
     }
-    return { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified };
+    return { reviewHistoryComplete, activeBotApproval,
+        eligibleHumanApproval: eligibleHumanApproval && activeWriterApprovals >= requiredCount,
+        permissionUnverified };
 }
 /** A fork has no analysis secrets. Its skip needs a current-head human approval and no surviving bot approval. */
 async function runGuardedForkWorkflowGate(token) {
@@ -98157,7 +98164,7 @@ async function runGuardedForkWorkflowGate(token) {
     catch {
         stop('source-stale');
     }
-    await requireStaleApprovalRule(api, scope, pull.base.ref);
+    const requiredCount = await requireStaleApprovalRule(api, scope, pull.base.ref);
     const { id: botId } = await resolveConfiguredBotIdentity(api);
     const trustedHumanIds = (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(process.env.COPILOT_TRUSTED_HUMAN_IDS);
     if (!trustedHumanIds || trustedHumanIds.has(botId))
@@ -98165,7 +98172,7 @@ async function runGuardedForkWorkflowGate(token) {
     const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
     if (!authorId)
         stop('fork-unverified');
-    const { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified } = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
+    const { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified } = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds, requiredCount);
     if (!eligibleHumanApproval && permissionUnverified)
         stop('human-permission-unverified');
     const decision = (0, guarded_review_workflow_gate_1.decideGuardedExcludedReview)({ analysisJob: 'skipped', acknowledgmentJob: 'skipped',
@@ -98258,7 +98265,7 @@ async function runGuardedReviewWorkflowGate(token) {
         || (0, git_object_id_1.canonicalGitObjectId)(ref.object.sha) !== handoff.baseRefSha)
         stop('source-stale');
     if (approvalMode === 'guarded') {
-        await requireStaleApprovalRule(api, scope, baseRef);
+        const requiredCount = await requireStaleApprovalRule(api, scope, baseRef);
         const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
         const authorLogin = pull.user?.login;
         const authorType = pull.user?.type;
@@ -98275,7 +98282,7 @@ async function runGuardedReviewWorkflowGate(token) {
         if (configuredBotAuthor && authorId !== botId)
             stop('bot-identity-unverified');
         if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
-            const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
+            const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds, requiredCount);
             if (human.permissionUnverified && !human.eligibleHumanApproval)
                 stop('human-permission-unverified');
             if (human.activeBotApproval)
@@ -157895,6 +157902,7 @@ function decideGuardedReviewWorkflowGate(facts) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.hasGuardedStaleApprovalRule = hasGuardedStaleApprovalRule;
+exports.guardedRequiredApprovalCount = guardedRequiredApprovalCount;
 exports.hasGuardedStrictUpToDateRule = hasGuardedStrictUpToDateRule;
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -157902,16 +157910,25 @@ function record(value) {
 }
 /** Check branch enforcement, not the identity of anyone who approved a PR. */
 function hasGuardedStaleApprovalRule(effectiveRules) {
+    return guardedRequiredApprovalCount(effectiveRules) !== undefined;
+}
+/** The most restrictive effective PR rule sets the approval floor for a human-only gate. */
+function guardedRequiredApprovalCount(effectiveRules) {
     if (!Array.isArray(effectiveRules))
-        return false;
+        return undefined;
     const reviews = effectiveRules.filter(rule => record(rule)?.type === 'pull_request');
-    return reviews.length > 0 && reviews.every(rule => {
+    if (reviews.length === 0)
+        return undefined;
+    const counts = reviews.map(rule => {
         const item = record(rule);
         const parameters = record(item?.parameters);
         const count = parameters?.required_approving_review_count;
         return parameters?.dismiss_stale_reviews_on_push === true
-            && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
+            && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10
+            ? count : undefined;
     });
+    return counts.every((count) => count !== undefined)
+        ? Math.max(...counts) : undefined;
 }
 /** A base-branch roster change must make existing PR heads stale before merge. */
 function hasGuardedStrictUpToDateRule(effectiveRules) {
@@ -171384,6 +171401,20 @@ const fail = (reason) => new application_error_1.ApplicationError('workflow.inva
                                         : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 const terminalGateConclusions = new Set(['success', 'failure', 'cancelled', 'skipped', 'timed_out',
     'neutral', 'action_required', 'stale', 'startup_failure']);
+function trustedHttpsBaseUrl(value) {
+    if (typeof value !== 'string')
+        return undefined;
+    try {
+        const url = new URL(value);
+        if (url.protocol !== 'https:' || !url.hostname || url.username || url.password
+            || url.search || url.hash)
+            return undefined;
+        return url.href.replace(/\/$/u, '');
+    }
+    catch {
+        return undefined;
+    }
+}
 function completedGateError(runUrl, conclusion) {
     return new application_error_1.ApplicationError('workflow.invalid-event', `Guarded Review recheck stopped (new-gate-already-terminal). The new attempt's required gate concluded ${conclusion} before the comment receipt. Inspect ${runUrl} and its Review Check; a pending recheck was not certified.`);
 }
@@ -171435,11 +171466,14 @@ class GithubGuardedReviewRecheckAdapter {
             || !latest.pull_requests?.some(pull => pull.number === target.pullNumber
                 && pull.head?.sha === head && pull.base?.sha === base && pull.base?.ref === baseRef))
             throw fail('fork-gate-association-unverified');
-        const jobLink = latest.details_url?.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/actions\/runs\/([1-9]\d*)\/job\/([1-9]\d*)$/iu);
-        const linkedRunId = Number(jobLink?.[3]);
-        const linkedJobId = Number(jobLink?.[4]);
-        if (!jobLink || jobLink[1].toLowerCase() !== scope.owner.toLowerCase()
-            || jobLink[2].toLowerCase() !== scope.repo.toLowerCase()
+        const serverUrl = trustedHttpsBaseUrl(github.context.serverUrl);
+        const apiUrl = trustedHttpsBaseUrl(github.context.apiUrl);
+        const jobLink = latest.details_url?.match(/\/actions\/runs\/([1-9]\d*)\/job\/([1-9]\d*)$/iu);
+        const linkedRunId = Number(jobLink?.[1]);
+        const linkedJobId = Number(jobLink?.[2]);
+        if (!serverUrl || !apiUrl || !jobLink
+            || latest.details_url?.toLowerCase() !==
+                `${serverUrl}/${scope.owner}/${scope.repo}/actions/runs/${linkedRunId}/job/${linkedJobId}`.toLowerCase()
             || !Number.isSafeInteger(linkedRunId) || !Number.isSafeInteger(linkedJobId))
             throw fail('fork-gate-job-unverified');
         let job;
@@ -171450,7 +171484,7 @@ class GithubGuardedReviewRecheckAdapter {
             throw fail('fork-gate-job-unverified');
         }
         if (job.id !== linkedJobId || job.run_id !== linkedRunId
-            || job.check_run_url?.toLowerCase() !== `https://api.github.com/repos/${scope.owner}/${scope.repo}/check-runs/${latest.id}`.toLowerCase()
+            || job.check_run_url?.toLowerCase() !== `${apiUrl}/repos/${scope.owner}/${scope.repo}/check-runs/${latest.id}`.toLowerCase()
             || job.name !== 'Copilot / Guarded Merge Gate'
             || job.head_sha !== head || job.status !== 'completed'
             || typeof job.run_attempt !== 'number' || !Number.isSafeInteger(job.run_attempt)
@@ -171618,7 +171652,10 @@ class GithubGuardedReviewRecheckAdapter {
             throw new application_error_1.ApplicationError('workflow.invalid-event', 'Guarded Review recheck could not confirm the workflow rerun request. Inspect the workflow attempt before retrying on the current head; existing checks and reviews remain intact.');
         }
         const nextAttempt = identity.attempt + 1;
-        const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
+        const serverUrl = trustedHttpsBaseUrl(github.context.serverUrl);
+        if (!serverUrl)
+            throw fail('source-run-unverified');
+        const runUrl = `${serverUrl}/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
         let attemptObserved = false;
         let pollUnavailable = false;
         for (let poll = 0; poll < 20; poll++) {

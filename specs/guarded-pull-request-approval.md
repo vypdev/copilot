@@ -1878,3 +1878,40 @@ The user guide must explain the newer-comment and invalid-native recovery.
 Acceptance additionally requires exact-head CI/coverage, native Review with
 no actionable findings and a protected live canary after publication before
 qualifying autoapproval. These tests do not qualify Luna → Sol verification.
+
+## 2027-01-02 amendment: effective human approval count and Enterprise fork rechecks (#1420)
+
+For a fork, bot-authored, or unlisted-author PR, the terminal protected gate
+MUST establish at least one current-head approval by a trusted-roster human
+with repository write permission. If the effective pull-request rules require
+more than one approval, it MUST also establish that many distinct current-head
+active writer approvals before returning success. The largest valid approval
+count across effective rules is the floor. Dismissed, stale, read-only,
+author, and configured-bot reviews do not count; any surviving bot approval
+still blocks this human-only route. An incomplete history or unreadable
+permission blocks with the existing named recovery. A normal rostered human
+author still follows the autoapproval path: GitHub's branch rule decides
+whether later native bot approval plus other reviews reaches its count.
+
+For guarded fork rechecks, the Check web job link and the Actions job's reverse
+Check API link MUST match the exact repository, run, job and Check ID under
+the trusted installation server and API URLs. The Action-provided
+`GITHUB_SERVER_URL` and `GITHUB_API_URL` are the origin boundary.
+A link on another host, a malformed URL, or a broken reverse association
+blocks dispatch. The returned run URL uses that same trusted server. This
+supports GitHub Enterprise Server without accepting a provider-supplied host
+as authority.
+
+The operator checklist and recovery guide MUST identify the pinned
+`Copilot / Guarded Merge Gate` workflow as the required merge gate,
+while keeping `Copilot / Review` as exact-head approval evidence.
+They MUST NOT instruct users to add a standalone required Review status;
+older diagnostic codes receive a migration recovery. No Variable, secret,
+runner, permission or branch-rule change is performed by this correction.
+The incremental budget is eight controls: effective maximum and invalid rule
+counts, three fork approval-count states, Enterprise web/API host success and
+two wrong-host refusals. Retain the existing author, bot, fork, source,
+pagination and provenance negatives. Acceptance requires focused tests, the
+full hook, specification/documentation validation, exact-head CI, coverage,
+native Review without actionable findings and a protected post-release
+canary. Luna → Sol remains disabled pending independent qualification.
